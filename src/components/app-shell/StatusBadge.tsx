@@ -29,6 +29,11 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   void: { label: 'Void', tone: 'neutral' },
   // sales reports
   pending: { label: 'Needs review', tone: 'warning' },
+  // branches
+  open: { label: 'Open', tone: 'success' },
+  construction: { label: 'Opening soon', tone: 'info' },
+  closed: { label: 'Closed', tone: 'neutral' },
+  temporarily_closed: { label: 'Temporarily closed', tone: 'warning' },
   // generic
   active: { label: 'Active', tone: 'success' },
   inactive: { label: 'Inactive', tone: 'neutral' },
