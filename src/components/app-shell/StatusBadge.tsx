@@ -34,6 +34,10 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   construction: { label: 'Opening soon', tone: 'info' },
   closed: { label: 'Closed', tone: 'neutral' },
   temporarily_closed: { label: 'Temporarily closed', tone: 'warning' },
+  // purchase orders / contracts
+  acknowledged: { label: 'Acknowledged', tone: 'info' },
+  received: { label: 'Received', tone: 'success' },
+  expired: { label: 'Expired', tone: 'neutral' },
   // generic
   active: { label: 'Active', tone: 'success' },
   inactive: { label: 'Inactive', tone: 'neutral' },

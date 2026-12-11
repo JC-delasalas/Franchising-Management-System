@@ -84,7 +84,7 @@ export const HEAD_OFFICE_NAV: NavGroup[] = [
   {
     label: 'Supply chain',
     items: [
-      { title: 'Suppliers', href: '/suppliers', icon: Building2, match: ['/suppliers/create'] },
+      { title: 'Suppliers', href: '/suppliers', icon: Building2, match: ['/suppliers/create', '/suppliers/products', '/suppliers/:id'] },
       { title: 'Purchase orders', href: '/suppliers/purchase-orders', icon: ScrollText, match: ['/suppliers/purchase-orders/'] },
       { title: 'Supplier contracts', href: '/suppliers/contracts', icon: FileSignature },
       { title: 'Supplier performance', href: '/suppliers/performance', icon: Gauge },
@@ -150,9 +150,18 @@ export const ACCOUNT_NAV: NavItem[] = [
 export const navForAudience = (audience: AppAudience) =>
   audience === 'head_office' ? HEAD_OFFICE_NAV : FRANCHISEE_NAV;
 
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+/** match: exact path, 'prefix/' (startsWith), or a pattern with ':id' (UUID segment). */
 export const isItemActive = (item: NavItem, pathname: string) =>
   pathname === item.href ||
-  (item.match ?? []).some((m) => (m.endsWith('/') ? pathname.startsWith(m) : pathname === m));
+  (item.match ?? []).some((m) =>
+    m.includes(':id')
+      ? new RegExp(`^${m.replace(':id', UUID)}$`, 'i').test(pathname)
+      : m.endsWith('/')
+        ? pathname.startsWith(m)
+        : pathname === m
+  );
 
 /** Resolve breadcrumb trail for the current path from the nav config. */
 export const resolveTrail = (audience: AppAudience, pathname: string) => {

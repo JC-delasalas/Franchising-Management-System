@@ -1,395 +1,242 @@
 import React from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useSupplierPermissions } from '@/components/auth/SupplierRouteGuard';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FileSignature, Package, ScrollText, Truck } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { PageHeader, PageBody } from '@/components/app-shell/AppShell';
+import { Kpi, Panel, EmptyState, ErrorState, RowsSkeleton } from '@/components/app-shell/primitives';
+import { StatusBadge } from '@/components/app-shell/StatusBadge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { date, integer, manilaISODate, peso, pesoWhole, plural } from '@/lib/format';
 import {
-  ArrowLeft,
-  Edit,
-  Truck,
-  Phone,
-  Mail,
-  Globe,
-  MapPin,
-  Clock,
-  DollarSign,
-  Star,
-  Package,
-  FileText,
-  BarChart3,
-  ShoppingCart,
-  AlertTriangle,
-  CheckCircle
-} from 'lucide-react';
+  contractStatus,
+  pct,
+  poStatus,
+  rating,
+  supplierTypeLabel,
+  type ContractRow,
+  type PerformanceRow,
+  type PurchaseOrderRow,
+  type SupplierProductRow,
+  type SupplierRow,
+} from '@/components/suppliers/supplier-data';
 
-interface Supplier {
-  id: string;
-  name: string;
-  code: string;
-  description: string;
-  supplier_type: string;
-  status: string;
-  contact_name: string;
-  contact_email: string;
-  contact_phone: string;
-  website: string;
-  address: any;
-  lead_time_days: number;
-  minimum_order_amount: number;
-  created_at: string;
-  supplier_products: any[];
-  supplier_contracts: any[];
-  supplier_performance: any[];
-  purchase_orders: any[];
-}
+const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div className="grid grid-cols-[140px_1fr] gap-3 px-4 py-2.5 text-sm">
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd className="min-w-0 break-words">{children || '—'}</dd>
+  </div>
+);
 
 const SupplierDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const { hasSupplierWrite } = useSupplierPermissions();
+  const today = manilaISODate();
 
-  const { data: supplier, isLoading, error } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['supplier', id],
-    queryFn: async () => {
-      const response = await fetch(`/api/suppliers/${id}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch supplier details');
-      }
-
-      const data = await response.json();
-      return data.supplier;
-    },
     enabled: !!id,
-    staleTime: 60000
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [s, perf, contracts, products, pos] = await Promise.all([
+        supabase.from('suppliers').select('*').eq('id', id!).maybeSingle(),
+        supabase.from('supplier_performance').select('*').eq('supplier_id', id!).order('period_end', { ascending: false }),
+        supabase.from('supplier_contracts').select('*').eq('supplier_id', id!).order('end_date', { ascending: false }),
+        supabase
+          .from('supplier_products')
+          .select('id, supplier_id, supplier_sku, unit_cost, minimum_order_quantity, lead_time_days, priority_rank, active, product:products(name, sku, unit_of_measure, category)')
+          .eq('supplier_id', id!)
+          .order('priority_rank'),
+        supabase.from('purchase_orders').select('*').eq('supplier_id', id!).order('order_date', { ascending: false }).limit(20),
+      ]);
+      for (const r of [s, perf, contracts, products, pos]) if (r.error) throw r.error;
+      return {
+        supplier: s.data as SupplierRow | null,
+        performance: (perf.data ?? []) as PerformanceRow[],
+        contracts: (contracts.data ?? []) as ContractRow[],
+        products: (products.data ?? []) as unknown as SupplierProductRow[],
+        pos: (pos.data ?? []) as PurchaseOrderRow[],
+      };
+    },
   });
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'active': return 'bg-green-100 text-green-800';
-      case 'inactive': return 'bg-gray-100 text-gray-800';
-      case 'suspended': return 'bg-red-100 text-red-800';
-      case 'pending': return 'bg-yellow-100 text-yellow-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
+  const s = data?.supplier;
+  const latest = data?.performance[0];
 
-  const getTypeColor = (type: string) => {
-    switch (type) {
-      case 'primary': return 'bg-blue-100 text-blue-800';
-      case 'backup': return 'bg-purple-100 text-purple-800';
-      case 'emergency': return 'bg-orange-100 text-orange-800';
-      case 'specialty': return 'bg-indigo-100 text-indigo-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  if (error) {
+  if (isError || (!isLoading && !s)) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <Alert className="mb-6">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-              Failed to load supplier details. Please try again.
-            </AlertDescription>
-          </Alert>
-          <Button onClick={() => navigate('/suppliers')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Suppliers
-          </Button>
-        </div>
-      </div>
+      <>
+        <PageHeader title="Supplier" />
+        <PageBody>
+          <div className="rounded-lg border bg-card">
+            {isError ? (
+              <ErrorState title="We couldn't load this supplier." onRetry={() => refetch()} />
+            ) : (
+              <EmptyState icon={Truck} title="Supplier not found" description="It may have been removed, or the link is incorrect." action={{ label: 'Back to suppliers', href: '/suppliers' }} />
+            )}
+          </div>
+        </PageBody>
+      </>
     );
   }
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center mb-6">
-            <Skeleton className="h-10 w-32 mr-4" />
-            <Skeleton className="h-8 w-64" />
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-6">
-              <Card>
-                <CardHeader>
-                  <Skeleton className="h-6 w-48" />
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-4 w-1/2" />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <Skeleton className="h-6 w-32" />
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-full" />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const openPoTotal = (data?.pos ?? []).filter((p) => !['received', 'cancelled'].includes(p.status)).reduce((n, p) => n + Number(p.total_amount), 0);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto p-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center">
-            <Button
-              variant="ghost"
-              onClick={() => navigate('/suppliers')}
-              className="mr-4"
-            >
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Suppliers
-            </Button>
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 flex items-center">
-                <Truck className="h-8 w-8 mr-3 text-blue-600" />
-                {supplier?.name}
-              </h1>
-              <p className="text-gray-600 mt-1">
-                Supplier Code: {supplier?.code}
-              </p>
-            </div>
-          </div>
-          
-          {hasSupplierWrite && (
-            <Button>
-              <Edit className="h-4 w-4 mr-2" />
-              Edit Supplier
-            </Button>
-          )}
+    <>
+      <PageHeader
+        title={s?.name ?? 'Supplier'}
+        description={s ? `${supplierTypeLabel(s.supplier_type)} · ${plural(s.lead_time_days, 'day')} standard lead time` : undefined}
+        meta={
+          s ? (
+            <>
+              <StatusBadge status={s.status} />
+              {s.code && <span className="font-mono">{s.code}</span>}
+              <span>Added {date(s.created_at)}</span>
+            </>
+          ) : undefined
+        }
+      />
+      <PageBody>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Kpi label="Overall rating" period="Latest review" loading={isLoading} value={rating(latest?.overall_rating)} />
+          <Kpi label="On-time delivery" period="Latest review" loading={isLoading} value={pct(latest?.on_time_delivery_rate)} />
+          <Kpi label="Products supplied" period="Active" loading={isLoading} value={integer((data?.products ?? []).filter((p) => p.active).length)} />
+          <Kpi label="Open purchase orders" period="Not yet received" loading={isLoading} value={pesoWhole(openPoTotal)} />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Main Content */}
-          <div className="lg:col-span-2">
-            <Tabs defaultValue="overview" className="space-y-6">
-              <TabsList className="grid w-full grid-cols-4">
-                <TabsTrigger value="overview">Overview</TabsTrigger>
-                <TabsTrigger value="products">Products</TabsTrigger>
-                <TabsTrigger value="contracts">Contracts</TabsTrigger>
-                <TabsTrigger value="orders">Orders</TabsTrigger>
-              </TabsList>
+        <div className="grid gap-6 xl:grid-cols-3">
+          <Panel title="Supplier details">
+            {isLoading || !s ? (
+              <RowsSkeleton rows={6} />
+            ) : (
+              <dl className="divide-y">
+                <Field label="Contact person">{s.contact_name}</Field>
+                <Field label="Email">{s.contact_email && <a className="hover:underline" href={`mailto:${s.contact_email}`}>{s.contact_email}</a>}</Field>
+                <Field label="Phone">{s.contact_phone && <span className="num whitespace-nowrap">{s.contact_phone}</span>}</Field>
+                <Field label="Address">{s.address}</Field>
+                <Field label="Payment terms">{s.payment_terms}</Field>
+                <Field label="Notes">{s.notes}</Field>
+              </dl>
+            )}
+          </Panel>
 
-              <TabsContent value="overview">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Supplier Information</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div>
-                      <h4 className="font-medium text-gray-900 mb-2">Description</h4>
-                      <p className="text-gray-600">
-                        {supplier?.description || 'No description provided'}
-                      </p>
-                    </div>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <h4 className="font-medium text-gray-900 mb-2">Business Terms</h4>
-                        <div className="space-y-2 text-sm">
-                          <div className="flex items-center">
-                            <Clock className="h-4 w-4 mr-2 text-gray-400" />
-                            <span>{supplier?.lead_time_days} days lead time</span>
-                          </div>
-                          <div className="flex items-center">
-                            <DollarSign className="h-4 w-4 mr-2 text-gray-400" />
-                            <span>₱{supplier?.minimum_order_amount?.toLocaleString()} minimum order</span>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div>
-                        <h4 className="font-medium text-gray-900 mb-2">Status</h4>
-                        <div className="space-y-2">
-                          <Badge className={getStatusColor(supplier?.status)}>
-                            {supplier?.status}
-                          </Badge>
-                          <Badge className={getTypeColor(supplier?.supplier_type)}>
-                            {supplier?.supplier_type}
-                          </Badge>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="products">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center">
-                      <Package className="h-5 w-5 mr-2" />
-                      Supplier Products
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {supplier?.supplier_products?.length === 0 ? (
-                      <div className="text-center py-8">
-                        <Package className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                        <p className="text-gray-600">No products configured for this supplier</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        {supplier?.supplier_products?.map((product: any, index: number) => (
-                          <div key={index} className="border rounded-lg p-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <h5 className="font-medium">{product.product?.name}</h5>
-                                <p className="text-sm text-gray-600">SKU: {product.supplier_sku}</p>
-                              </div>
-                              <div className="text-right">
-                                <p className="font-medium">₱{product.unit_cost}</p>
-                                <p className="text-sm text-gray-600">{product.lead_time_days} days</p>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="contracts">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center">
-                      <FileText className="h-5 w-5 mr-2" />
-                      Contracts
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-center py-8">
-                      <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                      <p className="text-gray-600">No contracts available</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="orders">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center">
-                      <ShoppingCart className="h-5 w-5 mr-2" />
-                      Purchase Orders
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-center py-8">
-                      <ShoppingCart className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                      <p className="text-gray-600">No purchase orders found</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-            </Tabs>
-          </div>
-
-          {/* Sidebar */}
-          <div className="space-y-6">
-            {/* Contact Information */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Contact Information</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center text-sm">
-                  <Mail className="h-4 w-4 mr-3 text-gray-400 flex-shrink-0" />
-                  <div>
-                    <p className="font-medium">{supplier?.contact_name}</p>
-                    <p className="text-gray-600">{supplier?.contact_email}</p>
-                  </div>
-                </div>
-                <div className="flex items-center text-sm">
-                  <Phone className="h-4 w-4 mr-3 text-gray-400 flex-shrink-0" />
-                  <span>{supplier?.contact_phone}</span>
-                </div>
-                {supplier?.website && (
-                  <div className="flex items-center text-sm">
-                    <Globe className="h-4 w-4 mr-3 text-gray-400 flex-shrink-0" />
-                    <a 
-                      href={supplier.website} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-blue-600 hover:underline"
-                    >
-                      Visit Website
-                    </a>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Performance Metrics */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <BarChart3 className="h-5 w-5 mr-2" />
-                  Performance
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-center py-8">
-                  <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-600">No performance data available</p>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Quick Actions */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Quick Actions</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <Button variant="outline" className="w-full justify-start">
-                  <ShoppingCart className="h-4 w-4 mr-2" />
-                  Create Purchase Order
-                </Button>
-                <Button variant="outline" className="w-full justify-start">
-                  <Package className="h-4 w-4 mr-2" />
-                  Manage Products
-                </Button>
-                <Button variant="outline" className="w-full justify-start">
-                  <FileText className="h-4 w-4 mr-2" />
-                  View Contracts
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
+          <Panel
+            className="xl:col-span-2"
+            title="Products supplied"
+            description="Supplier cost per unit · head office sets branch prices separately"
+          >
+            {isLoading ? (
+              <RowsSkeleton rows={5} />
+            ) : data?.products.length ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Supplier SKU</TableHead>
+                    <TableHead className="text-right">Unit cost (₱)</TableHead>
+                    <TableHead className="text-right">Min. order</TableHead>
+                    <TableHead className="text-right">Lead time</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.products.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>
+                        <div className="font-medium">{p.product?.name ?? '—'}</div>
+                        {p.product?.category && <div className="text-xs text-muted-foreground">{p.product.category}</div>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono text-xs">{p.supplier_sku ?? '—'}</TableCell>
+                      <TableCell className="num text-right">{p.unit_cost === null ? '—' : peso(p.unit_cost)}</TableCell>
+                      <TableCell className="num whitespace-nowrap text-right">
+                        {integer(p.minimum_order_quantity)} {p.product?.unit_of_measure ?? ''}
+                      </TableCell>
+                      <TableCell className="num whitespace-nowrap text-right">{p.lead_time_days === null ? '—' : plural(p.lead_time_days, 'day')}</TableCell>
+                      <TableCell>
+                        <StatusBadge status={p.active ? 'active' : 'inactive'} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState icon={Package} title="No products linked to this supplier" compact />
+            )}
+          </Panel>
         </div>
-      </div>
-    </div>
+
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Panel title="Purchase orders" description="Most recent 20">
+            {isLoading ? (
+              <RowsSkeleton rows={3} />
+            ) : data?.pos.length ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>PO no.</TableHead>
+                    <TableHead>Ordered</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Amount (₱)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.pos.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell className="whitespace-nowrap font-mono text-xs">
+                        <Link to={`/suppliers/purchase-orders/${p.id}`} className="hover:underline">
+                          {p.po_number}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="num whitespace-nowrap">{date(p.order_date)}</TableCell>
+                      <TableCell>
+                        <StatusBadge {...poStatus(p.status)} />
+                      </TableCell>
+                      <TableCell className="num text-right">{peso(p.total_amount)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState icon={ScrollText} title="No purchase orders with this supplier" compact />
+            )}
+          </Panel>
+
+          <Panel title="Contracts">
+            {isLoading ? (
+              <RowsSkeleton rows={2} />
+            ) : data?.contracts.length ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Contract no.</TableHead>
+                    <TableHead>Term</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.contracts.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell>
+                        <div className="whitespace-nowrap font-mono text-xs">{c.contract_number ?? '—'}</div>
+                        {c.terms && <div className="mt-0.5 text-xs text-muted-foreground">{c.terms}</div>}
+                      </TableCell>
+                      <TableCell className="num whitespace-nowrap">
+                        {date(c.start_date)} – {date(c.end_date)}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge {...contractStatus(c, today)} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState icon={FileSignature} title="No contracts on file" compact />
+            )}
+          </Panel>
+        </div>
+      </PageBody>
+    </>
   );
 };
 
