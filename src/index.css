@@ -167,3 +167,22 @@
   .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11"; }
   .label-muted { @apply text-xs font-medium text-muted-foreground; }
 }
+
+/* ---- Public landing page motion (marketing surface only; app screens stay still) ---- */
+@keyframes lp-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes lp-feed-in { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes lp-word-in { from { opacity: 0; transform: translateY(0.35em); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes lp-pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@layer utilities {
+  .lp-marquee { animation: lp-marquee 40s linear infinite; }
+  .lp-marquee:hover { animation-play-state: paused; }
+  .lp-feed-in { animation: lp-feed-in 420ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  .lp-word-in { animation: lp-word-in 520ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  .lp-live-dot { animation: lp-pulse-dot 1.6s ease-in-out infinite; }
+  .lp-grid-bg {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+}
