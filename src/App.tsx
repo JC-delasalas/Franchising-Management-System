@@ -276,13 +276,14 @@ const App = () => (
                             <AddressManagement />
                           </RequireAuth>
                         } />
+                        {/* /orders + /orders/:id serve both roles; RLS (can_access_location) scopes rows per branch. */}
                         <Route path="/orders" element={
-                          <RequireAuth role="franchisee">
+                          <RequireAuth>
                             <OrdersList />
                           </RequireAuth>
                         } />
                         <Route path="/orders/:orderId" element={
-                          <RequireAuth role="franchisee">
+                          <RequireAuth>
                             <OrderTracking />
                           </RequireAuth>
                         } />
