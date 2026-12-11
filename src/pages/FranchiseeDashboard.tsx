@@ -290,7 +290,7 @@ const FranchiseeDashboard: React.FC = () => {
                 )}
               </Panel>
 
-              <div className="space-y-6 lg:col-span-2">
+              <div className="min-w-0 space-y-6 lg:col-span-2">
                 <Panel
                   title="My supply orders"
                   description={m ? `${integer(m.openOrders.length)} in progress` : undefined}

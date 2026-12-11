@@ -405,7 +405,7 @@ const FranchisorDashboard: React.FC = () => {
                 )}
               </Panel>
 
-              <div id="applications" className="scroll-mt-20">
+              <div id="applications" className="min-w-0 scroll-mt-20">
                 <Panel title="Franchise applications" description="Most recent first">
                   {isLoading || !data ? (
                     <RowsSkeleton rows={4} />
