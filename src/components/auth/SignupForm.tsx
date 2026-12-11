@@ -2,13 +2,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { LoadingSpinner } from '@/components/ui/loading';
 import { useToast } from '@/hooks/use-toast';
 import { signUp } from '@/hooks/useAuth';
 import FormValidation from '@/components/apply/FormValidation';
 import SignupFormFields from './SignupFormFields';
 import { useSignupValidation } from './SignupFormValidation';
-import { UserPlus } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 interface SignupFormProps {
   onVerificationRequired: (email: string) => void;
@@ -63,26 +62,26 @@ const SignupForm: React.FC<SignupFormProps> = ({ onVerificationRequired }) => {
         // Email verification required
         onVerificationRequired(formData.email);
         toast({
-          title: "Account Created!",
-          description: "Please check your email for verification instructions.",
+          title: "Account created",
+          description: "Check your email for the verification link.",
         });
       } else {
         // User signed up and logged in
         navigate('/dashboard');
         toast({
-          title: "Account Created!",
-          description: "Welcome to FranchiseHub!",
+          title: "Account created",
+          description: "You are now signed in to FranchiseHub.",
         });
       }
     } catch (error: any) {
-      setErrors([error.message || 'Registration failed. Please try again.']);
+      setErrors([error.message || 'We could not create your account. Check your details and try again.']);
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
       <SignupFormFields
         formData={formData}
         showPassword={showPassword}
@@ -95,17 +94,14 @@ const SignupForm: React.FC<SignupFormProps> = ({ onVerificationRequired }) => {
 
       <FormValidation errors={errors} />
 
-      <Button type="submit" className="w-full" disabled={isLoading}>
+      <Button type="submit" className="h-10 w-full" disabled={isLoading}>
         {isLoading ? (
           <>
-            <LoadingSpinner size="sm" className="mr-2" />
-            Creating Account...
+            <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+            Creating account…
           </>
         ) : (
-          <>
-            <UserPlus className="w-4 h-4 mr-2" />
-            Create Account
-          </>
+'Create account'
         )}
       </Button>
     </form>

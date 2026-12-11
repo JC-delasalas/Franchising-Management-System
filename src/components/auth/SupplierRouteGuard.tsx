@@ -1,8 +1,8 @@
 import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { Alert, AlertDescription } from '../ui/alert';
-import { Shield, AlertTriangle } from 'lucide-react';
+import { Button } from '../ui/button';
+import { Shield } from 'lucide-react';
 
 interface SupplierRouteGuardProps {
   children: React.ReactNode;
@@ -17,20 +17,21 @@ export const SupplierRouteGuard: React.FC<SupplierRouteGuardProps> = ({
   children,
   requiredPermission = 'read'
 }) => {
-  const { user, loading } = useAuth();
+  // useAuth exposes `isLoading` (session) and loads the profile separately; wait for both
+  // before deciding, otherwise a signed-in head-office user is bounced to /login.
+  const { user, session, isLoading } = useAuth();
   const location = useLocation();
 
-  // Show loading state while checking authentication
-  if (loading) {
+  if (isLoading || (session && !user)) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+      <div className="space-y-3 p-6" aria-busy="true" aria-label="Loading">
+        <div className="h-6 w-48 animate-pulse rounded bg-muted" />
+        <div className="h-4 w-80 animate-pulse rounded bg-muted" />
       </div>
     );
   }
 
-  // Redirect to login if not authenticated
-  if (!user) {
+  if (!session || !user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
@@ -73,19 +74,19 @@ const SupplierAccessDenied: React.FC<{
     switch (userRole) {
       case 'franchisee':
         return {
-          title: 'Supplier Management Access Restricted',
-          message: 'Franchisees cannot access supplier management functionality. This area is reserved for franchisors to maintain control over the supplier network. If you need supplier information or have supplier-related inquiries, please contact your franchisor.',
-          suggestion: 'You can still place orders for approved products through the Order Management section.'
+          title: 'Suppliers are managed by head office',
+          message: 'Head office manages approved suppliers for the whole network. For supplier questions, please contact head office.',
+          suggestion: 'You can order approved products from the product catalog.'
         };
       case 'user':
         return {
-          title: 'Access Denied',
+          title: 'You don’t have access to suppliers',
           message: 'Staff users do not have access to supplier management functionality. This area requires franchisor-level permissions.',
           suggestion: 'Contact your location manager or franchisor if you need supplier-related information.'
         };
       case 'admin':
         return {
-          title: requiredPermission === 'write' ? 'Read-Only Access' : 'Access Denied',
+          title: requiredPermission === 'write' ? 'Read-only access' : 'You don’t have access to suppliers',
           message: requiredPermission === 'write' 
             ? 'Administrators have read-only access to supplier information for support purposes. You cannot modify supplier data.'
             : 'Access denied to supplier information.',
@@ -93,7 +94,7 @@ const SupplierAccessDenied: React.FC<{
         };
       default:
         return {
-          title: 'Access Denied',
+          title: 'You don’t have access to suppliers',
           message: 'You do not have permission to access supplier management.',
           suggestion: 'Contact your system administrator for assistance.'
         };
@@ -103,47 +104,23 @@ const SupplierAccessDenied: React.FC<{
   const { title, message, suggestion } = getErrorMessage();
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="max-w-md w-full">
-        <div className="bg-white rounded-lg shadow-lg p-6">
-          <div className="flex items-center mb-4">
-            <Shield className="h-8 w-8 text-red-500 mr-3" />
-            <h1 className="text-xl font-semibold text-gray-900">{title}</h1>
+    <div className="mx-auto max-w-lg px-4 py-16">
+      <div role="alert" className="rounded-lg border bg-card p-6 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="grid size-9 place-items-center rounded-md bg-muted text-muted-foreground">
+            <Shield className="size-4" aria-hidden="true" />
           </div>
-          
-          <Alert className="mb-4">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription className="text-sm text-gray-600">
-              {message}
-            </AlertDescription>
-          </Alert>
-
-          {suggestion && (
-            <div className="bg-blue-50 border border-blue-200 rounded-md p-3 mb-4">
-              <p className="text-sm text-blue-800">
-                <strong>Suggestion:</strong> {suggestion}
-              </p>
-            </div>
-          )}
-
-          <div className="flex space-x-3">
-            <button
-              onClick={() => window.history.back()}
-              className="flex-1 bg-gray-600 text-white px-4 py-2 rounded-md hover:bg-gray-700 transition-colors"
-            >
-              Go Back
-            </button>
-            <button
-              onClick={() => window.location.href = '/dashboard'}
-              className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
-            >
-              Dashboard
-            </button>
-          </div>
-
-          <div className="mt-4 text-xs text-gray-500 text-center">
-            User Role: {userRole} | Required Permission: {requiredPermission}
-          </div>
+          <h1 className="text-base font-semibold">{title}</h1>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">{message}</p>
+        {suggestion && <p className="mt-2 text-sm text-muted-foreground">{suggestion}</p>}
+        <div className="mt-5 flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => window.history.back()}>
+            Go back
+          </Button>
+          <Button asChild size="sm">
+            <Link to="/dashboard">Go to dashboard</Link>
+          </Button>
         </div>
       </div>
     </div>

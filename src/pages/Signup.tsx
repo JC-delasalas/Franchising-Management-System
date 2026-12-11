@@ -1,8 +1,7 @@
-
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import Navigation from '@/components/Navigation';
+import SEO from '@/components/SEO';
+import { AuthLayout } from '@/components/auth/AuthLayout';
 import SignupForm from '@/components/auth/SignupForm';
 import EmailVerificationScreen from '@/components/auth/EmailVerificationScreen';
 
@@ -20,30 +19,24 @@ const Signup = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Navigation />
-
-      <main className="py-16">
-        <div className="max-w-md mx-auto px-4 sm:px-6 lg:px-8">
-          <Card>
-            <CardHeader className="text-center">
-              <CardTitle className="text-2xl">Create Account</CardTitle>
-              <p className="text-gray-600">Join our franchise network</p>
-            </CardHeader>
-            <CardContent>
-              <SignupForm onVerificationRequired={handleVerificationRequired} />
-              
-              <div className="text-center text-sm text-gray-600 mt-4">
-                Already have an account?{' '}
-                <Link to="/login" className="text-blue-600 hover:text-blue-800 font-medium">
-                  Sign in here
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
+    <>
+      <SEO title="Create account - FranchiseHub" description="Create a FranchiseHub account for your franchise network." noIndex />
+      <AuthLayout>
+        <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Create your account</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          Head office will link your account to your branches after you verify your email.
+        </p>
+        <div className="mt-8">
+          <SignupForm onVerificationRequired={handleVerificationRequired} />
         </div>
-      </main>
-    </div>
+        <p className="mt-6 text-sm text-muted-foreground">
+          Already have an account?{' '}
+          <Link to="/login" className="font-medium text-primary hover:underline">
+            Sign in
+          </Link>
+        </p>
+      </AuthLayout>
+    </>
   );
 };
 
