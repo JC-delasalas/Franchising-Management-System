@@ -1,41 +1,36 @@
-
 import React from 'react';
-import { Button } from '@/components/ui/button';
-import { User } from 'lucide-react';
 
 interface DemoAccountButtonsProps {
   onDemoLogin: (username: string, password: string) => void;
 }
 
-export const DemoAccountButtons: React.FC<DemoAccountButtonsProps> = ({ onDemoLogin }) => {
-  return (
-    <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-      <h3 className="text-sm font-medium text-blue-900 mb-3">Demo Accounts</h3>
-      <div className="space-y-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-full justify-start text-xs"
-          onClick={() => onDemoLogin('franchisor@demo.com', 'demo123')}
-        >
-          <User className="w-3 h-3 mr-2" />
-          Franchisor Demo
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-full justify-start text-xs"
-          onClick={() => onDemoLogin('franchisee@demo.com', 'demo123')}
-        >
-          <User className="w-3 h-3 mr-2" />
-          Franchisee Demo
-        </Button>
-      </div>
-      <p className="text-xs text-blue-700 mt-2">
-        Click to auto-fill demo credentials, then click Login
-      </p>
-    </div>
-  );
-};
+// Must match the seeded demo users (supabase seed). Password is shared.
+const DEMO_PASSWORD = 'Demo123!';
+const DEMO_ACCOUNTS = [
+  { label: 'Head office', email: 'franchisor@demo.com' },
+  { label: 'Franchisee', email: 'franchisee@demo.com' },
+];
+
+/** Discreet quick-fill for demo environments. Fills the form; the user still clicks Sign in. */
+export const DemoAccountButtons: React.FC<DemoAccountButtonsProps> = ({ onDemoLogin }) => (
+  <section aria-labelledby="demo-accounts-heading" className="mt-10 border-t pt-5">
+    <h2 id="demo-accounts-heading" className="text-xs font-medium text-muted-foreground">
+      Demo accounts
+    </h2>
+    <ul className="mt-2 divide-y rounded-md border">
+      {DEMO_ACCOUNTS.map((a) => (
+        <li key={a.email}>
+          <button
+            type="button"
+            onClick={() => onDemoLogin(a.email, DEMO_PASSWORD)}
+            className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="font-medium">{a.label}</span>
+            <span className="truncate font-mono text-xs text-muted-foreground">{a.email}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+    <p className="mt-2 text-xs text-muted-foreground">Selecting an account fills in the form. Then select Sign in.</p>
+  </section>
+);

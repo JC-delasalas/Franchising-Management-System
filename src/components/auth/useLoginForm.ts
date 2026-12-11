@@ -42,7 +42,7 @@ export const useLoginForm = () => {
     
     if (!formData.email.trim()) {
       emailValidation.isValid = false;
-      emailValidation.errors.push('Username or email is required');
+      emailValidation.errors.push('Enter your email or username.');
     }
     
     const combinedValidation = combineValidations(emailValidation, passwordValidation);
@@ -62,7 +62,8 @@ export const useLoginForm = () => {
 
     try {
       // SECURITY FIX: Always clear any existing sessions before new login
-      await supabase.auth.signOut();
+      // Clear only this browser's session; a global sign-out would end the user's sessions on other devices.
+      await supabase.auth.signOut({ scope: 'local' });
 
       console.log('Attempting login...');
       const result = await signIn(formData.email, formData.password);
@@ -70,8 +71,8 @@ export const useLoginForm = () => {
       if (result.user) {
         console.log('Login successful, waiting for authentication state...');
         toast({
-          title: "Login Successful",
-          description: `Welcome back, ${result.user.email}!`,
+          title: "Signed in",
+          description: `Signed in as ${result.user.email}.`,
         });
 
         // Set flag to trigger navigation when auth state updates
@@ -88,7 +89,7 @@ export const useLoginForm = () => {
         }, 3000);
       } else {
         // Handle case where signIn succeeds but no user is returned
-        setErrors(['Login failed. Please try again.']);
+        setErrors(['Sign-in did not complete. Try again.']);
         setIsLoading(false);
       }
     } catch (error: any) {
@@ -101,7 +102,7 @@ export const useLoginForm = () => {
       // Show toast for critical errors
       if (error instanceof AuthenticationError && error.shouldSignOut) {
         toast({
-          title: "Authentication Error",
+          title: "Sign-in problem",
           description: userMessage,
           variant: "destructive",
         });

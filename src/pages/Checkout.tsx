@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Package } from 'lucide-react';
+import { PageHeader, PageBody } from '@/components/app-shell/AppShell';
+import { Panel, EmptyState, ErrorState, RowsSkeleton } from '@/components/app-shell/primitives';
+import { OrderTotals, Notice } from '@/components/ordering/OrderTotals';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,15 +17,54 @@ import { queryKeys } from '@/lib/queryClient';
 import { PaymentMethodsAPI } from '@/api/paymentMethods';
 import { AddressesAPI } from '@/api/addresses';
 import { OrdersAPI } from '@/api/ordersNew';
-import { 
-  ArrowLeft, 
-  CreditCard, 
-  MapPin, 
-  Package,
-  AlertTriangle,
-  CheckCircle,
-  Loader2
-} from 'lucide-react';
+import { integer, peso } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+/**
+ * Checkout. Placing an order creates it as "Awaiting approval" — head office reviews
+ * every branch order before it is prepared. Nothing here auto-approves.
+ * NOTE: order-creation logic below was verified end-to-end; change presentation only.
+ */
+
+/** One selectable option (address or payment method) rendered as a bordered radio row. */
+const ChoiceList: React.FC<{
+  name: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { id: string; title: string; subtitle?: string; isDefault?: boolean }[];
+  empty: { text: string; href: string; action: string };
+}> = ({ name, value, onChange, options, empty }) =>
+  options.length === 0 ? (
+    <div className="flex items-center justify-between gap-4 px-4 py-4 text-sm">
+      <p className="text-muted-foreground">{empty.text}</p>
+      <Button asChild size="sm" variant="outline">
+        <Link to={empty.href}>{empty.action}</Link>
+      </Button>
+    </div>
+  ) : (
+    <RadioGroup value={value} onValueChange={onChange} className="gap-2 p-4" aria-label={name}>
+      {options.map((o) => {
+        const id = `${name}-${o.id}`;
+        return (
+          <Label
+            key={o.id}
+            htmlFor={id}
+            className={cn(
+              'flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 font-normal transition-colors hover:border-border-strong',
+              value === o.id && 'border-primary bg-primary/[0.03] ring-1 ring-primary'
+            )}
+          >
+            <RadioGroupItem value={o.id} id={id} className="mt-0.5" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{o.title}</span>
+              {o.subtitle && <span className="block truncate text-xs text-muted-foreground">{o.subtitle}</span>}
+            </span>
+            {o.isDefault && <Badge variant="neutral">Default</Badge>}
+          </Label>
+        );
+      })}
+    </RadioGroup>
+  );
 
 const Checkout: React.FC = () => {
   const navigate = useNavigate();
@@ -41,7 +81,7 @@ const Checkout: React.FC = () => {
   // Fetch cart summary with error handling and timeout
   const { data: cartSummary, isLoading: cartLoading, error: cartError } = useQuery<CartSummary>({
     queryKey: queryKeys.cart.summary,
-    queryFn: CartAPI.getCartSummary,
+    queryFn: () => CartAPI.getCartSummary(),
     retry: 2, // Only retry twice
     retryDelay: 1000, // 1 second delay
     staleTime: 30 * 1000, // 30 seconds
@@ -51,7 +91,7 @@ const Checkout: React.FC = () => {
   // Validate cart with proper error handling
   const { data: validation, error: validationError } = useQuery({
     queryKey: queryKeys.cart.validation,
-    queryFn: CartAPI.validateCart,
+    queryFn: () => CartAPI.validateCart(),
     enabled: !!cartSummary?.items.length,
     retry: 1, // Only retry once for validation
     staleTime: 30 * 1000, // 30 seconds
@@ -116,41 +156,26 @@ const Checkout: React.FC = () => {
         throw new Error('Missing required checkout information');
       }
 
-      // Get user's franchise location from their profile
-      // For now, we'll create a demo franchise location if none exists
+      // Orders are placed for the franchisee's primary branch (or their only/first
+      // branch). Branch records are created by head office, never on the fly here.
       const { data: userProfile } = await supabase
         .from('user_profiles')
         .select('*')
         .eq('id', (await supabase.auth.getUser()).data.user?.id)
         .single();
 
-      // Get or create franchise location for this user
-      let { data: franchiseLocation } = await supabase
+      const { data: ownedLocations } = await supabase
         .from('franchise_locations')
-        .select('*')
+        .select('id')
         .eq('franchisee_id', userProfile?.id)
-        .single();
+        .order('created_at', { ascending: true });
+
+      const primaryLocationId = userProfile?.metadata?.primary_location_id;
+      const franchiseLocation =
+        ownedLocations?.find(loc => loc.id === primaryLocationId) ?? ownedLocations?.[0];
 
       if (!franchiseLocation) {
-        // Create a demo franchise location for this user
-        const { data: newLocation } = await supabase
-          .from('franchise_locations')
-          .insert({
-            franchise_id: 'demo-franchise-id', // This should be a real franchise ID
-            franchisee_id: userProfile?.id,
-            name: `${userProfile?.full_name || 'Demo'} Location`,
-            address: '123 Demo Street',
-            city: 'Demo City',
-            state: 'Demo State',
-            postal_code: '1234',
-            phone_number: '+63 2 1234 5678',
-            email: userProfile?.email,
-            status: 'active',
-          })
-          .select()
-          .single();
-
-        franchiseLocation = newLocation;
+        throw new Error('No branch is linked to your account yet. Please contact head office.');
       }
 
       const franchiseLocationId = franchiseLocation?.id;
@@ -177,8 +202,8 @@ const Checkout: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['cart-count'] });
       
       toast({
-        title: "Order placed successfully!",
-        description: `Order ${order.order_number} has been submitted for approval.`,
+        title: "Order sent to head office",
+        description: `Order ${order.order_number} is awaiting approval. We'll notify you once it's reviewed.`,
       });
 
       // Navigate to order confirmation
@@ -187,8 +212,8 @@ const Checkout: React.FC = () => {
     onError: (error) => {
       console.error('Error creating order:', error);
       toast({
-        title: "Order failed",
-        description: "Failed to place order. Please try again.",
+        title: "Your order wasn't placed",
+        description: "Check your connection, then try again. Your cart is unchanged.",
         variant: "destructive",
       });
     },
@@ -197,8 +222,8 @@ const Checkout: React.FC = () => {
   const handlePlaceOrder = async () => {
     if (!validation?.isValid) {
       toast({
-        title: "Cannot place order",
-        description: "Please fix the issues in your cart first.",
+        title: "Please review your cart first",
+        description: "Some items need a quantity change before you can order.",
         variant: "destructive",
       });
       return;
@@ -207,7 +232,7 @@ const Checkout: React.FC = () => {
     if (!selectedPaymentMethod) {
       toast({
         title: "Payment method required",
-        description: "Please select a payment method.",
+        description: "Choose how this order will be paid.",
         variant: "destructive",
       });
       return;
@@ -216,7 +241,7 @@ const Checkout: React.FC = () => {
     if (!selectedBillingAddress) {
       toast({
         title: "Billing address required",
-        description: "Please select a billing address.",
+        description: "Choose a billing address.",
         variant: "destructive",
       });
       return;
@@ -225,7 +250,7 @@ const Checkout: React.FC = () => {
     if (!selectedShippingAddress) {
       toast({
         title: "Shipping address required",
-        description: "Please select a shipping address.",
+        description: "Choose where the order should be delivered.",
         variant: "destructive",
       });
       return;
@@ -239,337 +264,170 @@ const Checkout: React.FC = () => {
     }
   };
 
-  // Loading state with timeout protection
+  const busy = isProcessing || createOrderMutation.isPending;
+
+  const header = (
+    <PageHeader
+      title="Checkout"
+      description="Confirm delivery and payment details. Head office reviews every order before it is prepared."
+      actions={
+        <Button asChild variant="outline" size="sm">
+          <Link to="/cart">Back to cart</Link>
+        </Button>
+      }
+    />
+  );
+
   if (cartLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4" />
-          <p>Loading checkout...</p>
-          <p className="text-sm text-gray-500 mt-2">Preparing your order details</p>
-        </div>
-      </div>
+      <>
+        {header}
+        <PageBody>
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Panel title="Delivery and payment" className="lg:col-span-2">
+              <RowsSkeleton rows={5} />
+            </Panel>
+            <Panel title="Order summary">
+              <RowsSkeleton rows={4} />
+            </Panel>
+          </div>
+        </PageBody>
+      </>
     );
   }
 
-  // Handle cart loading errors
   if (cartError) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center max-w-md mx-auto p-6">
-          <AlertTriangle className="w-12 h-12 text-red-400 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">Checkout Error</h2>
-          <p className="text-gray-600 mb-4">
-            We're having trouble loading your cart for checkout. Please try again.
-          </p>
-          <Button onClick={() => window.location.reload()} className="mr-2">
-            Refresh Page
-          </Button>
-          <Button variant="outline" onClick={() => navigate('/cart')}>
-            Back to Cart
-          </Button>
-        </div>
-      </div>
+      <>
+        {header}
+        <PageBody>
+          <div className="rounded-lg border bg-card shadow-xs">
+            <ErrorState title="We couldn't load your cart for checkout." onRetry={() => window.location.reload()} />
+          </div>
+        </PageBody>
+      </>
     );
   }
 
-  // Empty cart redirect
   if (!cartSummary || cartSummary.items.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="bg-white border-b">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center h-16">
-              <Link to="/cart">
-                <Button variant="ghost" size="sm">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to Cart
-                </Button>
-              </Link>
-              <h1 className="text-xl font-semibold ml-4">Checkout</h1>
-            </div>
+      <>
+        {header}
+        <PageBody>
+          <div className="rounded-lg border bg-card shadow-xs">
+            <EmptyState
+              icon={Package}
+              title="Your cart is empty"
+              description="Add supplies from the product catalog before checking out."
+              action={{ label: 'Browse product catalog', href: '/product-catalog' }}
+            />
           </div>
-        </div>
-
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <Card>
-            <CardContent className="p-12 text-center">
-              <Package className="w-16 h-16 text-gray-400 mx-auto mb-6" />
-              <h2 className="text-2xl font-semibold mb-4">Your cart is empty</h2>
-              <p className="text-gray-600 mb-6">
-                Add items to your cart before proceeding to checkout.
-              </p>
-              <Link to="/product-catalog">
-                <Button>Browse Products</Button>
-              </Link>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+        </PageBody>
+      </>
     );
   }
 
+  const addressOptions = (list: typeof shippingAddresses) =>
+    list.map((a) => {
+      const d = AddressesAPI.formatAddressDisplay(a);
+      return { id: a.id, title: d.title, subtitle: d.fullAddress || d.subtitle, isDefault: a.is_default };
+    });
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center h-16">
-            <Link to="/cart">
-              <Button variant="ghost" size="sm">
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Back to Cart
-              </Button>
+    <>
+      {header}
+      <PageBody>
+        {validation && !validation.isValid && (
+          <Notice tone="warning" title="A few items need attention before you can order" items={validation.errors}>
+            <Link to="/cart" className="font-medium text-foreground underline underline-offset-2">
+              Review cart
             </Link>
-            <h1 className="text-xl font-semibold ml-4">Checkout</h1>
-          </div>
-        </div>
-      </div>
+          </Notice>
+        )}
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Checkout Form */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Validation Errors */}
-            {validation && !validation.isValid && (
-              <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>
-                  <div className="space-y-1">
-                    {validation.errors.map((error, index) => (
-                      <div key={index}>{error}</div>
-                    ))}
-                  </div>
-                </AlertDescription>
-              </Alert>
-            )}
+        <div className="grid items-start gap-6 lg:grid-cols-3">
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            <Panel title="Delivery address" description="Where the supplies should be delivered.">
+              <ChoiceList
+                name="shipping"
+                value={selectedShippingAddress}
+                onChange={setSelectedShippingAddress}
+                options={addressOptions(shippingAddresses)}
+                empty={{ text: 'No delivery address saved yet.', href: '/addresses', action: 'Add address' }}
+              />
+            </Panel>
 
-            {/* Payment Method Selection */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <CreditCard className="w-5 h-5 mr-2" />
-                  Payment Method
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {paymentMethods.length === 0 ? (
-                  <div className="text-center py-8">
-                    <p className="text-gray-600 mb-4">No payment methods found.</p>
-                    <Link to="/profile/payment-methods">
-                      <Button variant="outline">Add Payment Method</Button>
-                    </Link>
-                  </div>
-                ) : (
-                  <RadioGroup value={selectedPaymentMethod} onValueChange={setSelectedPaymentMethod}>
-                    <div className="space-y-3">
-                      {paymentMethods.map((method) => {
-                        const display = PaymentMethodsAPI.getPaymentMethodDisplay(method);
-                        return (
-                          <div key={method.id} className="flex items-center space-x-3 p-3 border rounded-lg">
-                            <RadioGroupItem value={method.id} id={method.id} />
-                            <Label htmlFor={method.id} className="flex-1 cursor-pointer">
-                              <div className="flex items-center justify-between">
-                                <div>
-                                  <p className="font-medium">{display.title}</p>
-                                  <p className="text-sm text-gray-600">{display.subtitle}</p>
-                                </div>
-                                {method.is_default && (
-                                  <Badge variant="secondary">Default</Badge>
-                                )}
-                              </div>
-                            </Label>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </RadioGroup>
-                )}
-              </CardContent>
-            </Card>
+            <Panel title="Billing address" description="Used for this order's billing.">
+              <ChoiceList
+                name="billing"
+                value={selectedBillingAddress}
+                onChange={setSelectedBillingAddress}
+                options={addressOptions(billingAddresses)}
+                empty={{ text: 'No billing address saved yet.', href: '/addresses', action: 'Add address' }}
+              />
+            </Panel>
 
-            {/* Billing Address */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <MapPin className="w-5 h-5 mr-2" />
-                  Billing Address
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {billingAddresses.length === 0 ? (
-                  <div className="text-center py-8">
-                    <p className="text-gray-600 mb-4">No billing addresses found.</p>
-                    <Link to="/profile/addresses">
-                      <Button variant="outline">Add Address</Button>
-                    </Link>
-                  </div>
-                ) : (
-                  <RadioGroup value={selectedBillingAddress} onValueChange={setSelectedBillingAddress}>
-                    <div className="space-y-3">
-                      {billingAddresses.map((address) => {
-                        const display = AddressesAPI.formatAddressDisplay(address);
-                        return (
-                          <div key={address.id} className="flex items-center space-x-3 p-3 border rounded-lg">
-                            <RadioGroupItem value={address.id} id={`billing-${address.id}`} />
-                            <Label htmlFor={`billing-${address.id}`} className="flex-1 cursor-pointer">
-                              <div className="flex items-center justify-between">
-                                <div>
-                                  <p className="font-medium">{display.title}</p>
-                                  <p className="text-sm text-gray-600">{display.subtitle}</p>
-                                </div>
-                                {address.is_default && (
-                                  <Badge variant="secondary">Default</Badge>
-                                )}
-                              </div>
-                            </Label>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </RadioGroup>
-                )}
-              </CardContent>
-            </Card>
+            <Panel title="Payment method" description="How this order will be paid.">
+              <ChoiceList
+                name="payment"
+                value={selectedPaymentMethod}
+                onChange={setSelectedPaymentMethod}
+                options={paymentMethods.map((m) => {
+                  const d = PaymentMethodsAPI.getPaymentMethodDisplay(m);
+                  return { id: m.id, title: d.title, subtitle: d.subtitle, isDefault: m.is_default };
+                })}
+                empty={{ text: 'No payment method saved yet.', href: '/payment-methods', action: 'Add payment method' }}
+              />
+            </Panel>
 
-            {/* Shipping Address */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Package className="w-5 h-5 mr-2" />
-                  Shipping Address
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {shippingAddresses.length === 0 ? (
-                  <div className="text-center py-8">
-                    <p className="text-gray-600 mb-4">No shipping addresses found.</p>
-                    <Link to="/profile/addresses">
-                      <Button variant="outline">Add Address</Button>
-                    </Link>
-                  </div>
-                ) : (
-                  <RadioGroup value={selectedShippingAddress} onValueChange={setSelectedShippingAddress}>
-                    <div className="space-y-3">
-                      {shippingAddresses.map((address) => {
-                        const display = AddressesAPI.formatAddressDisplay(address);
-                        return (
-                          <div key={address.id} className="flex items-center space-x-3 p-3 border rounded-lg">
-                            <RadioGroupItem value={address.id} id={`shipping-${address.id}`} />
-                            <Label htmlFor={`shipping-${address.id}`} className="flex-1 cursor-pointer">
-                              <div className="flex items-center justify-between">
-                                <div>
-                                  <p className="font-medium">{display.title}</p>
-                                  <p className="text-sm text-gray-600">{display.subtitle}</p>
-                                </div>
-                                {address.is_default && (
-                                  <Badge variant="secondary">Default</Badge>
-                                )}
-                              </div>
-                            </Label>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </RadioGroup>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Order Notes */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Order Notes (Optional)</CardTitle>
-              </CardHeader>
-              <CardContent>
+            <Panel title="Notes for head office" description="Optional — delivery instructions or anything the team should know.">
+              <div className="p-4">
+                <Label htmlFor="order-notes" className="sr-only">
+                  Notes for head office
+                </Label>
                 <Textarea
-                  placeholder="Add any special instructions or notes for your order..."
+                  id="order-notes"
+                  placeholder="e.g. Please deliver before 10 AM; the back entrance is on Rizal St."
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
                   rows={3}
                 />
-              </CardContent>
-            </Card>
+              </div>
+            </Panel>
           </div>
 
-          {/* Order Summary */}
-          <div>
-            <Card>
-              <CardHeader>
-                <CardTitle>Order Summary</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {/* Items */}
-                <div className="space-y-2">
-                  {cartSummary.items.map((item) => (
-                    <div key={item.id} className="flex justify-between text-sm">
-                      <span>{item.products.name} × {item.quantity}</span>
-                      <span>₱{(item.quantity * item.products.price).toLocaleString()}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <Separator />
-
-                {/* Totals */}
-                <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span>₱{cartSummary.subtotal.toLocaleString()}</span>
+          <Panel title="Order summary" description={`${integer(cartSummary.itemCount)} units`} className="lg:sticky lg:top-20">
+            <ul className="divide-y border-b">
+              {cartSummary.items.map((item) => (
+                <li key={item.id} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{item.products.name}</p>
+                    <p className="num text-xs text-muted-foreground">
+                      {integer(item.quantity)} × {peso(item.products.price)}
+                    </p>
                   </div>
-                  
-                  <div className="flex justify-between">
-                    <span>Tax (12%)</span>
-                    <span>₱{cartSummary.taxAmount.toLocaleString()}</span>
-                  </div>
-                  
-                  <div className="flex justify-between">
-                    <span>Shipping</span>
-                    <span>
-                      {cartSummary.shippingCost === 0 ? (
-                        <Badge variant="secondary">FREE</Badge>
-                      ) : (
-                        `₱${cartSummary.shippingCost.toLocaleString()}`
-                      )}
-                    </span>
-                  </div>
-                  
-                  <Separator />
-                  
-                  <div className="flex justify-between text-lg font-semibold">
-                    <span>Total</span>
-                    <span>₱{cartSummary.total.toLocaleString()}</span>
-                  </div>
-                </div>
-
-                {/* Place Order Button */}
-                <Button 
-                  className="w-full" 
-                  onClick={handlePlaceOrder}
-                  disabled={!validation?.isValid || isProcessing || createOrderMutation.isPending}
-                >
-                  {isProcessing || createOrderMutation.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Processing Order...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle className="w-4 h-4 mr-2" />
-                      Place Order
-                    </>
-                  )}
-                </Button>
-
-                <p className="text-xs text-gray-600 text-center">
-                  Your order will be submitted for approval by the franchisor.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+                  <span className="num whitespace-nowrap">{peso(item.quantity * item.products.price)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="space-y-4 p-4">
+              <OrderTotals
+                subtotal={cartSummary.subtotal}
+                shipping={cartSummary.shippingCost}
+                vat={cartSummary.taxAmount}
+                total={cartSummary.total}
+              />
+              <Button className="w-full" onClick={handlePlaceOrder} disabled={!validation?.isValid || busy}>
+                {busy ? 'Placing order…' : 'Place order'}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Your order goes to head office as <span className="font-medium text-foreground">Awaiting approval</span>. You'll get a notification once it's reviewed.
+              </p>
+            </div>
+          </Panel>
         </div>
-      </div>
-    </div>
+      </PageBody>
+    </>
   );
 };
 

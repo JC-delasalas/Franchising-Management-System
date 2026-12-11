@@ -1,605 +1,313 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Banknote, Building, CreditCard, MoreHorizontal, Plus, Smartphone } from 'lucide-react';
+import { PageHeader, PageBody } from '@/components/app-shell/AppShell';
+import { Panel, EmptyState, ErrorState, RowsSkeleton } from '@/components/app-shell/primitives';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { PaymentMethodsAPI, CreatePaymentMethodData } from '@/api/paymentMethods';
-import { 
-  ArrowLeft, 
-  Plus, 
-  CreditCard, 
-  Trash2, 
-  Edit,
-  Star,
-  Building,
-  Smartphone,
-  Banknote
-} from 'lucide-react';
+
+type PM = Awaited<ReturnType<typeof PaymentMethodsAPI.getPaymentMethods>>[number];
+
+const TYPE_LABEL: Record<CreatePaymentMethodData['type'], string> = {
+  bank_transfer: 'Bank transfer',
+  gcash: 'GCash',
+  credit_card: 'Credit card',
+  debit_card: 'Debit card',
+  cash_on_delivery: 'Cash on delivery',
+};
+
+const ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+  bank_transfer: Building,
+  credit_card: CreditCard,
+  debit_card: CreditCard,
+  gcash: Smartphone,
+  cash_on_delivery: Banknote,
+};
+
+const empty = (): CreatePaymentMethodData => ({
+  type: 'bank_transfer',
+  provider: '',
+  provider_payment_method_id: '',
+  is_default: false,
+  metadata: {},
+});
+
+/** The API needs a provider reference; people don't have one for manual methods, so derive a stable label. */
+const withReference = (d: CreatePaymentMethodData): CreatePaymentMethodData => {
+  const m = d.metadata ?? {};
+  const provider = d.provider?.trim() || m.bank_name || (d.type === 'gcash' ? 'GCash' : m.card_brand) || TYPE_LABEL[d.type];
+  const tail = m.account_number?.slice(-4) || m.card_last_four || m.gcash_number?.slice(-4) || '';
+  return {
+    ...d,
+    provider,
+    provider_payment_method_id: d.provider_payment_method_id || `manual-${d.type}-${tail || Date.now().toString(36)}`,
+  };
+};
 
 const PaymentMethods: React.FC = () => {
   const { toast } = useToast();
-  const queryClient = useQueryClient();
+  const [dialog, setDialog] = useState<{ mode: 'add' | 'edit'; id?: string } | null>(null);
+  const [removing, setRemoving] = useState<PM | null>(null);
+  const [form, setForm] = useState<CreatePaymentMethodData>(empty());
+  const [formError, setFormError] = useState<string | null>(null);
 
-  // State management
-  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [editingPaymentMethod, setEditingPaymentMethod] = useState<any>(null);
-  const [formData, setFormData] = useState<CreatePaymentMethodData>({
-    type: 'bank_transfer',
-    provider: '',
-    provider_payment_method_id: '',
-    is_default: false,
-    metadata: {},
-  });
-
-  // Fetch payment methods
-  const { data: paymentMethods = [], isLoading, refetch } = useQuery({
+  const { data: methods = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['payment-methods'],
     queryFn: PaymentMethodsAPI.getPaymentMethods,
   });
 
-  // Add payment method mutation
-  const addPaymentMethodMutation = useMutation({
-    mutationFn: PaymentMethodsAPI.createPaymentMethod,
+  const fail = (title: string) => (e: unknown) =>
+    toast({ title, description: e instanceof Error ? e.message : 'Please try again.', variant: 'destructive' });
+
+  const save = useMutation({
+    mutationFn: async (d: CreatePaymentMethodData) =>
+      dialog?.mode === 'edit' && dialog.id ? PaymentMethodsAPI.updatePaymentMethod(dialog.id, d) : PaymentMethodsAPI.createPaymentMethod(d),
     onSuccess: () => {
-      toast({
-        title: "Payment method added",
-        description: "Your payment method has been added successfully.",
-      });
+      toast({ title: dialog?.mode === 'edit' ? 'Payment method updated' : 'Payment method added' });
+      setDialog(null);
+      setForm(empty());
       refetch();
-      setIsAddDialogOpen(false);
-      resetForm();
     },
-    onError: (error) => {
-      console.error('Error adding payment method:', error);
-      toast({
-        title: "Error",
-        description: "Failed to add payment method. Please try again.",
-        variant: "destructive",
-      });
-    },
+    onError: fail("Couldn't save the payment method"),
   });
 
-  // Update payment method mutation
-  const updatePaymentMethodMutation = useMutation({
-    mutationFn: ({ id, updates }: { id: string; updates: Partial<CreatePaymentMethodData> }) =>
-      PaymentMethodsAPI.updatePaymentMethod(id, updates),
-    onSuccess: () => {
-      toast({
-        title: "Payment method updated",
-        description: "Your payment method has been updated successfully.",
-      });
-      refetch();
-      setIsEditDialogOpen(false);
-      setEditingPaymentMethod(null);
-      resetForm();
-    },
-    onError: (error) => {
-      console.error('Error updating payment method:', error);
-      toast({
-        title: "Error",
-        description: "Failed to update payment method. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  // Delete payment method mutation
-  const deletePaymentMethodMutation = useMutation({
+  const remove = useMutation({
     mutationFn: PaymentMethodsAPI.deletePaymentMethod,
     onSuccess: () => {
-      toast({
-        title: "Payment method deleted",
-        description: "Your payment method has been deleted successfully.",
-      });
+      toast({ title: 'Payment method removed' });
+      setRemoving(null);
       refetch();
     },
-    onError: (error) => {
-      console.error('Error deleting payment method:', error);
-      toast({
-        title: "Error",
-        description: "Failed to delete payment method. Please try again.",
-        variant: "destructive",
-      });
-    },
+    onError: fail("Couldn't remove the payment method"),
   });
 
-  // Set default payment method mutation
-  const setDefaultMutation = useMutation({
+  const makeDefault = useMutation({
     mutationFn: PaymentMethodsAPI.setDefaultPaymentMethod,
     onSuccess: () => {
-      toast({
-        title: "Default payment method updated",
-        description: "Your default payment method has been updated.",
-      });
+      toast({ title: 'Default payment method updated', description: 'New orders will use it unless you choose another at checkout.' });
       refetch();
     },
-    onError: (error) => {
-      console.error('Error setting default payment method:', error);
-      toast({
-        title: "Error",
-        description: "Failed to update default payment method. Please try again.",
-        variant: "destructive",
-      });
-    },
+    onError: fail("Couldn't change the default"),
   });
 
-  const resetForm = () => {
-    setFormData({
-      type: 'bank_transfer',
-      provider: '',
-      provider_payment_method_id: '',
-      is_default: false,
-      metadata: {},
+  const openAdd = () => {
+    setForm({ ...empty(), is_default: methods.length === 0 });
+    setFormError(null);
+    setDialog({ mode: 'add' });
+  };
+  const openEdit = (m: PM) => {
+    setForm({
+      type: m.type,
+      provider: m.provider,
+      provider_payment_method_id: m.provider_payment_method_id,
+      is_default: m.is_default,
+      metadata: m.metadata || {},
     });
+    setFormError(null);
+    setDialog({ mode: 'edit', id: m.id });
   };
 
-  const handleAddPaymentMethod = () => {
-    const errors = PaymentMethodsAPI.validatePaymentMethodData(formData);
-    if (errors.length > 0) {
-      toast({
-        title: "Validation Error",
-        description: errors[0],
-        variant: "destructive",
-      });
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const d = withReference(form);
+    const errors = PaymentMethodsAPI.validatePaymentMethodData(d);
+    if (errors.length) {
+      setFormError(errors[0].replace(/^Provider payment method ID is required$/, 'Add the account details below.'));
       return;
     }
-
-    addPaymentMethodMutation.mutate(formData);
+    setFormError(null);
+    save.mutate(d);
   };
 
-  const handleEditPaymentMethod = (paymentMethod: any) => {
-    setEditingPaymentMethod(paymentMethod);
-    setFormData({
-      type: paymentMethod.type,
-      provider: paymentMethod.provider,
-      provider_payment_method_id: paymentMethod.provider_payment_method_id,
-      is_default: paymentMethod.is_default,
-      metadata: paymentMethod.metadata || {},
-    });
-    setIsEditDialogOpen(true);
-  };
-
-  const handleUpdatePaymentMethod = () => {
-    if (!editingPaymentMethod) return;
-
-    const errors = PaymentMethodsAPI.validatePaymentMethodData(formData);
-    if (errors.length > 0) {
-      toast({
-        title: "Validation Error",
-        description: errors[0],
-        variant: "destructive",
-      });
-      return;
-    }
-
-    updatePaymentMethodMutation.mutate({
-      id: editingPaymentMethod.id,
-      updates: formData,
-    });
-  };
-
-  const handleDeletePaymentMethod = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this payment method?')) {
-      deletePaymentMethodMutation.mutate(id);
-    }
-  };
-
-  const handleSetDefault = (id: string) => {
-    setDefaultMutation.mutate(id);
-  };
-
-  const getPaymentMethodIcon = (type: string) => {
-    switch (type) {
-      case 'bank_transfer':
-        return <Building className="w-5 h-5" />;
-      case 'credit_card':
-      case 'debit_card':
-        return <CreditCard className="w-5 h-5" />;
-      case 'gcash':
-        return <Smartphone className="w-5 h-5" />;
-      case 'cash_on_delivery':
-        return <Banknote className="w-5 h-5" />;
-      default:
-        return <CreditCard className="w-5 h-5" />;
-    }
-  };
-
-  const renderPaymentMethodForm = () => (
-    <div className="space-y-4">
-      <div>
-        <Label htmlFor="type">Payment Type</Label>
-        <Select value={formData.type} onValueChange={(value: any) => setFormData({ ...formData, type: value })}>
-          <SelectTrigger>
-            <SelectValue placeholder="Select payment type" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
-            <SelectItem value="credit_card">Credit Card</SelectItem>
-            <SelectItem value="debit_card">Debit Card</SelectItem>
-            <SelectItem value="gcash">GCash</SelectItem>
-            <SelectItem value="cash_on_delivery">Cash on Delivery</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div>
-        <Label htmlFor="provider">Provider</Label>
-        <Input
-          id="provider"
-          value={formData.provider}
-          onChange={(e) => setFormData({ ...formData, provider: e.target.value })}
-          placeholder="e.g., BPI, BDO, GCash, etc."
-        />
-      </div>
-
-      <div>
-        <Label htmlFor="provider_payment_method_id">Provider Payment Method ID</Label>
-        <Input
-          id="provider_payment_method_id"
-          value={formData.provider_payment_method_id}
-          onChange={(e) => setFormData({ ...formData, provider_payment_method_id: e.target.value })}
-          placeholder="Unique identifier from provider"
-        />
-      </div>
-
-      <div>
-        <Label htmlFor="nickname">Nickname (Optional)</Label>
-        <Input
-          id="nickname"
-          value={formData.metadata?.nickname || ''}
-          onChange={(e) => setFormData({ 
-            ...formData, 
-            metadata: { ...formData.metadata, nickname: e.target.value }
-          })}
-          placeholder="e.g., My Main Card, Business Account"
-        />
-      </div>
-
-      {/* Type-specific fields */}
-      {(formData.type === 'bank_transfer') && (
-        <>
-          <div>
-            <Label htmlFor="bank_name">Bank Name</Label>
-            <Input
-              id="bank_name"
-              value={formData.metadata?.bank_name || ''}
-              onChange={(e) => setFormData({ 
-                ...formData, 
-                metadata: { ...formData.metadata, bank_name: e.target.value }
-              })}
-              placeholder="e.g., Bank of the Philippine Islands"
-            />
-          </div>
-          <div>
-            <Label htmlFor="account_number">Account Number</Label>
-            <Input
-              id="account_number"
-              value={formData.metadata?.account_number || ''}
-              onChange={(e) => setFormData({ 
-                ...formData, 
-                metadata: { ...formData.metadata, account_number: e.target.value }
-              })}
-              placeholder="Your bank account number"
-            />
-          </div>
-          <div>
-            <Label htmlFor="account_holder_name">Account Holder Name</Label>
-            <Input
-              id="account_holder_name"
-              value={formData.metadata?.account_holder_name || ''}
-              onChange={(e) => setFormData({ 
-                ...formData, 
-                metadata: { ...formData.metadata, account_holder_name: e.target.value }
-              })}
-              placeholder="Name on the account"
-            />
-          </div>
-        </>
-      )}
-
-      {(formData.type === 'credit_card' || formData.type === 'debit_card') && (
-        <>
-          <div>
-            <Label htmlFor="card_last_four">Last 4 Digits</Label>
-            <Input
-              id="card_last_four"
-              value={formData.metadata?.card_last_four || ''}
-              onChange={(e) => setFormData({ 
-                ...formData, 
-                metadata: { ...formData.metadata, card_last_four: e.target.value }
-              })}
-              placeholder="1234"
-              maxLength={4}
-            />
-          </div>
-          <div>
-            <Label htmlFor="card_brand">Card Brand</Label>
-            <Input
-              id="card_brand"
-              value={formData.metadata?.card_brand || ''}
-              onChange={(e) => setFormData({ 
-                ...formData, 
-                metadata: { ...formData.metadata, card_brand: e.target.value }
-              })}
-              placeholder="e.g., Visa, Mastercard"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="card_expiry_month">Expiry Month</Label>
-              <Input
-                id="card_expiry_month"
-                type="number"
-                min="1"
-                max="12"
-                value={formData.metadata?.card_expiry_month || ''}
-                onChange={(e) => setFormData({ 
-                  ...formData, 
-                  metadata: { ...formData.metadata, card_expiry_month: parseInt(e.target.value) }
-                })}
-                placeholder="MM"
-              />
-            </div>
-            <div>
-              <Label htmlFor="card_expiry_year">Expiry Year</Label>
-              <Input
-                id="card_expiry_year"
-                type="number"
-                min={new Date().getFullYear()}
-                value={formData.metadata?.card_expiry_year || ''}
-                onChange={(e) => setFormData({ 
-                  ...formData, 
-                  metadata: { ...formData.metadata, card_expiry_year: parseInt(e.target.value) }
-                })}
-                placeholder="YYYY"
-              />
-            </div>
-          </div>
-        </>
-      )}
-
-      {formData.type === 'gcash' && (
-        <>
-          <div>
-            <Label htmlFor="gcash_number">GCash Number</Label>
-            <Input
-              id="gcash_number"
-              value={formData.metadata?.gcash_number || ''}
-              onChange={(e) => setFormData({ 
-                ...formData, 
-                metadata: { ...formData.metadata, gcash_number: e.target.value }
-              })}
-              placeholder="09XXXXXXXXX"
-            />
-          </div>
-          <div>
-            <Label htmlFor="gcash_account_name">Account Name</Label>
-            <Input
-              id="gcash_account_name"
-              value={formData.metadata?.gcash_account_name || ''}
-              onChange={(e) => setFormData({ 
-                ...formData, 
-                metadata: { ...formData.metadata, gcash_account_name: e.target.value }
-              })}
-              placeholder="Name on GCash account"
-            />
-          </div>
-        </>
-      )}
-
-      <div className="flex items-center space-x-2">
-        <Checkbox
-          id="is_default"
-          checked={formData.is_default}
-          onCheckedChange={(checked) => setFormData({ ...formData, is_default: !!checked })}
-        />
-        <Label htmlFor="is_default">Set as default payment method</Label>
-      </div>
+  const meta = (k: string, v: unknown) => setForm((f) => ({ ...f, metadata: { ...f.metadata, [k]: v } }));
+  const metaInput = (k: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`pm-${k}`}>{label}</Label>
+      <Input id={`pm-${k}`} value={(form.metadata?.[k] as string | number | undefined) ?? ''} onChange={(e) => meta(k, props.type === 'number' ? parseInt(e.target.value) || '' : e.target.value)} {...props} />
     </div>
   );
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <CreditCard className="w-12 h-12 text-gray-400 mx-auto mb-4 animate-pulse" />
-          <p>Loading payment methods...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center">
-              <Link to="/franchisee-dashboard">
-                <Button variant="ghost" size="sm">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to Dashboard
-                </Button>
-              </Link>
-              <h1 className="text-xl font-semibold ml-4">Payment Methods</h1>
-            </div>
-            
-            <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-              <DialogTrigger asChild>
-                <Button>
-                  <Plus className="w-4 h-4 mr-2" />
-                  Add Payment Method
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Add Payment Method</DialogTitle>
-                </DialogHeader>
-                {renderPaymentMethodForm()}
-                <div className="flex justify-end space-x-2 pt-4">
-                  <Button 
-                    variant="outline" 
-                    onClick={() => setIsAddDialogOpen(false)}
-                    disabled={addPaymentMethodMutation.isPending}
-                  >
-                    Cancel
-                  </Button>
-                  <Button 
-                    onClick={handleAddPaymentMethod}
-                    disabled={addPaymentMethodMutation.isPending}
-                  >
-                    {addPaymentMethodMutation.isPending ? 'Adding...' : 'Add Payment Method'}
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {paymentMethods.length === 0 ? (
-          <Card>
-            <CardContent className="p-12 text-center">
-              <CreditCard className="w-16 h-16 text-gray-400 mx-auto mb-6" />
-              <h2 className="text-2xl font-semibold mb-4">No payment methods</h2>
-              <p className="text-gray-600 mb-6">
-                Add a payment method to start placing orders.
-              </p>
-              <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button>
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add Your First Payment Method
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>Add Payment Method</DialogTitle>
-                  </DialogHeader>
-                  {renderPaymentMethodForm()}
-                  <div className="flex justify-end space-x-2 pt-4">
-                    <Button 
-                      variant="outline" 
-                      onClick={() => setIsAddDialogOpen(false)}
-                      disabled={addPaymentMethodMutation.isPending}
-                    >
-                      Cancel
-                    </Button>
-                    <Button 
-                      onClick={handleAddPaymentMethod}
-                      disabled={addPaymentMethodMutation.isPending}
-                    >
-                      {addPaymentMethodMutation.isPending ? 'Adding...' : 'Add Payment Method'}
-                    </Button>
-                  </div>
-                </DialogContent>
-              </Dialog>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {paymentMethods.map((method) => {
-              const display = PaymentMethodsAPI.getPaymentMethodDisplay(method);
-              return (
-                <Card key={method.id}>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-4">
-                        <div className="p-2 bg-gray-100 rounded-lg">
-                          {getPaymentMethodIcon(method.type)}
-                        </div>
-                        <div>
-                          <div className="flex items-center space-x-2">
-                            <h3 className="font-semibold">{display.title}</h3>
-                            {method.is_default && (
-                              <Badge variant="secondary" className="flex items-center">
-                                <Star className="w-3 h-3 mr-1" />
-                                Default
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-sm text-gray-600">{display.subtitle}</p>
-                        </div>
+    <>
+      <PageHeader
+        title="Payment methods"
+        description="How you pay head office for supply orders. Saved details are only visible to you and head office finance."
+        actions={
+          <Button size="sm" onClick={openAdd}>
+            <Plus aria-hidden="true" />
+            Add payment method
+          </Button>
+        }
+      />
+      <PageBody>
+        <div className="max-w-3xl">
+          <Panel title="Saved methods" description="Your default is preselected at checkout">
+            {isError ? (
+              <ErrorState title="We couldn't load your payment methods." onRetry={() => refetch()} />
+            ) : isLoading ? (
+              <RowsSkeleton rows={3} />
+            ) : methods.length === 0 ? (
+              <EmptyState
+                icon={CreditCard}
+                title="No payment methods yet"
+                description="Add a bank account or GCash so checkout is faster. You can still upload proof of payment for each order."
+                action={{ label: 'Add payment method', onClick: openAdd }}
+              />
+            ) : (
+              <ul className="divide-y">
+                {methods.map((m) => {
+                  const display = PaymentMethodsAPI.getPaymentMethodDisplay(m);
+                  const Icon = ICON[m.type] ?? CreditCard;
+                  return (
+                    <li key={m.id} className="flex items-center gap-3 px-4 py-3">
+                      <div className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+                        <Icon className="size-4" aria-hidden="true" />
                       </div>
-                      
-                      <div className="flex items-center space-x-2">
-                        {!method.is_default && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleSetDefault(method.id)}
-                            disabled={setDefaultMutation.isPending}
-                          >
-                            <Star className="w-4 h-4 mr-2" />
-                            Set Default
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-medium">{display.title}</p>
+                          {m.is_default && <Badge variant="info">Default</Badge>}
+                        </div>
+                        <p className="num truncate text-xs text-muted-foreground">
+                          {TYPE_LABEL[m.type] ?? m.type} · {display.subtitle}
+                        </p>
+                      </div>
+                      {!m.is_default && (
+                        <Button variant="outline" size="sm" onClick={() => makeDefault.mutate(m.id)} disabled={makeDefault.isPending}>
+                          Make default
+                        </Button>
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="size-8" aria-label={`More actions for ${display.title}`}>
+                            <MoreHorizontal className="size-4" />
                           </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleEditPaymentMethod(method)}
-                        >
-                          <Edit className="w-4 h-4 mr-2" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDeletePaymentMethod(method.id)}
-                          disabled={deletePaymentMethodMutation.isPending}
-                        >
-                          <Trash2 className="w-4 h-4 mr-2" />
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => openEdit(m)}>Edit…</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setRemoving(m)}>
+                            Remove…
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </PageBody>
 
-      {/* Edit Dialog */}
-      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+      <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit Payment Method</DialogTitle>
-          </DialogHeader>
-          {renderPaymentMethodForm()}
-          <div className="flex justify-end space-x-2 pt-4">
-            <Button 
-              variant="outline" 
-              onClick={() => {
-                setIsEditDialogOpen(false);
-                setEditingPaymentMethod(null);
-                resetForm();
-              }}
-              disabled={updatePaymentMethodMutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleUpdatePaymentMethod}
-              disabled={updatePaymentMethodMutation.isPending}
-            >
-              {updatePaymentMethodMutation.isPending ? 'Updating...' : 'Update Payment Method'}
-            </Button>
-          </div>
+          <form onSubmit={submit} className="space-y-4" noValidate>
+            <DialogHeader>
+              <DialogTitle>{dialog?.mode === 'edit' ? 'Edit payment method' : 'Add payment method'}</DialogTitle>
+              <DialogDescription>Only what head office needs to match your payments. Never enter a PIN or full card number.</DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="pm-type">Type</Label>
+              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as CreatePaymentMethodData['type'], metadata: { nickname: form.metadata?.nickname } })}>
+                <SelectTrigger id="pm-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(TYPE_LABEL).map(([v, l]) => (
+                    <SelectItem key={v} value={v}>
+                      {l}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {form.type === 'bank_transfer' && (
+              <>
+                {metaInput('bank_name', 'Bank', { placeholder: 'e.g. BPI, BDO, Metrobank' })}
+                {metaInput('account_holder_name', 'Account name')}
+                {metaInput('account_number', 'Account number', { inputMode: 'numeric' })}
+              </>
+            )}
+            {form.type === 'gcash' && (
+              <>
+                {metaInput('gcash_account_name', 'Account name')}
+                {metaInput('gcash_number', 'GCash number', { inputMode: 'tel', placeholder: '09XX XXX XXXX' })}
+              </>
+            )}
+            {(form.type === 'credit_card' || form.type === 'debit_card') && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  {metaInput('card_brand', 'Card brand', { placeholder: 'Visa, Mastercard' })}
+                  {metaInput('card_last_four', 'Last 4 digits', { inputMode: 'numeric', maxLength: 4, placeholder: '1234' })}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {metaInput('card_expiry_month', 'Expiry month', { type: 'number', min: 1, max: 12, placeholder: 'MM' })}
+                  {metaInput('card_expiry_year', 'Expiry year', { type: 'number', min: new Date().getFullYear(), placeholder: 'YYYY' })}
+                </div>
+              </>
+            )}
+            {metaInput('nickname', 'Nickname (optional)', { placeholder: 'e.g. Branch operating account' })}
+
+            <div className="flex items-center gap-2">
+              <Checkbox id="pm-default" checked={form.is_default} onCheckedChange={(c) => setForm({ ...form, is_default: !!c })} />
+              <Label htmlFor="pm-default" className="font-normal">
+                Use as my default
+              </Label>
+            </div>
+
+            {formError && (
+              <p role="alert" className="text-sm text-destructive">
+                {formError}
+              </p>
+            )}
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={save.isPending}>
+                {save.isPending ? 'Saving…' : dialog?.mode === 'edit' ? 'Save changes' : 'Add payment method'}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
-    </div>
+
+      <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this payment method?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removing ? PaymentMethodsAPI.getPaymentMethodDisplay(removing).title : ''} will no longer appear at checkout. Past orders and payments are not affected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => removing && remove.mutate(removing.id)}>{remove.isPending ? 'Removing…' : 'Remove'}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };
 

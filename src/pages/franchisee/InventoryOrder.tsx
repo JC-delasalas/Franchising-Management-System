@@ -1,35 +1,28 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import React, { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { PackageSearch, Search, ShoppingBasket } from 'lucide-react';
+import { PageHeader, PageBody } from '@/components/app-shell/AppShell';
+import { Panel, EmptyState, ErrorState, RowsSkeleton, Segmented } from '@/components/app-shell/primitives';
+import { StatusBadge } from '@/components/app-shell/StatusBadge';
+import { QtyStepper } from '@/components/ordering/QtyStepper';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { Skeleton } from '@/components/ui/skeleton';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { useRealTimeInventory } from '@/hooks/useRealTimeInventory';
 import { useRealTimeOrders } from '@/hooks/useRealTimeData';
-import { InventoryAPI } from '@/api/inventory';
-import { OrderAPI } from '@/api/orders';
 import { OrderService } from '@/services/OrderService';
-import Navigation from '@/components/Navigation';
-import SEO from '@/components/SEO';
-import { PageHeaderWithBack } from '@/components/navigation/BackToDashboard';
-import {
-  Package,
-  ShoppingCart,
-  Plus,
-  Minus,
-  AlertTriangle,
-  CheckCircle,
-  Clock,
-  ArrowLeft,
-  Truck,
-  RefreshCw
-} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { date, dateTime, integer, peso, plural } from '@/lib/format';
 
+/**
+ * Quick reorder: restock items the branch already carries. The order is created
+ * as "Awaiting approval" — head office reviews it before anything is prepared.
+ * NOTE: order-creation logic (handleCheckout / OrderService) is verified; presentation only.
+ */
 interface CartItem {
   product_id: string;
   name: string;
@@ -41,42 +34,45 @@ interface CartItem {
   quantity: number;
 }
 
+type StockStatus = 'Critical' | 'Low' | 'Good';
+const STOCK_BADGE: Record<StockStatus, { label: string; variant: 'danger' | 'warning' | 'neutral' }> = {
+  Critical: { label: 'Out of stock', variant: 'danger' },
+  Low: { label: 'Low', variant: 'warning' },
+  Good: { label: 'In stock', variant: 'neutral' },
+};
+
 const InventoryOrder = () => {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [params, setParams] = useSearchParams();
+  const view = (params.get('view') === 'all' ? 'all' : 'low') as 'low' | 'all';
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  // Get user's primary location
   const locationId = user?.metadata?.primary_location_id;
 
-  // Use real-time inventory and orders hooks
-  const {
-    inventory,
-    stockAlerts,
-    inventoryMetrics,
-    isLoading: inventoryLoading,
-    error: inventoryError,
-    isRealTimeConnected,
-    updateInventory
-  } = useRealTimeInventory(locationId);
+  const { inventory, isLoading: inventoryLoading, error: inventoryError } = useRealTimeInventory(locationId);
+  const { orders, isLoading: ordersLoading } = useRealTimeOrders({ locationId });
 
-  const {
-    orders,
-    isLoading: ordersLoading,
-    pendingOrders,
-    isRealTimeConnected: ordersRealTimeConnected
-  } = useRealTimeOrders({ locationId });
+  // The inventory hook joins product name/SKU only; list prices and units come from the catalog.
+  const { data: productInfo } = useQuery({
+    queryKey: ['reorder-product-info'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('products').select('id, price, unit_of_measure');
+      if (error) throw error;
+      return new Map((data ?? []).map((p) => [p.id as string, { price: Number(p.price) || 0, unit: (p.unit_of_measure as string) ?? 'unit' }]));
+    },
+    staleTime: 5 * 60 * 1000,
+  });
 
-  // Create order mutation
   const createOrderMutation = useMutation({
-    mutationFn: OrderService.createOrderWithValidation,
+    mutationFn: (data: Parameters<typeof OrderService.createOrderWithValidation>[0]) =>
+      OrderService.createOrderWithValidation(data),
     onSuccess: () => {
       toast({
-        title: "Order Created Successfully!",
-        description: "Your inventory order has been submitted for approval.",
+        title: 'Reorder sent to head office',
+        description: "It's awaiting approval. We'll notify you once it's reviewed.",
       });
       setCart([]);
       queryClient.invalidateQueries({ queryKey: ['orders', locationId] });
@@ -84,53 +80,40 @@ const InventoryOrder = () => {
     },
     onError: (error: any) => {
       toast({
-        title: "Error Creating Order",
-        description: error.message || "Please try again later.",
-        variant: "destructive",
+        title: "Your reorder wasn't placed",
+        description: error.message || 'Check your connection, then try again.',
+        variant: 'destructive',
       });
     },
   });
 
-  // Process inventory data
-  const inventoryItems = inventory?.map(item => ({
-    product_id: item.product_id,
-    name: item.product?.name || 'Unknown Product',
-    sku: item.product?.sku || '',
-    category: item.product?.category || 'Uncategorized',
-    current_stock: item.available_quantity,
-    reorder_level: item.reorder_level,
-    price: item.product?.price || 0,
-    status: item.available_quantity <= 0 ? 'Critical' as const :
-            item.available_quantity <= item.reorder_level ? 'Low' as const : 'Good' as const
-  })) || [];
-
-  // Get unique categories
-  const categories = ['All', ...new Set(inventoryItems.map(item => item.category))];
-
-  // Filter items based on search and category
-  const filteredItems = inventoryItems.filter(item => {
-    const matchesSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         item.sku.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
-    return matchesSearch && matchesCategory;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hook rows carry DB columns beyond its declared type
+  const inventoryItems = ((inventory ?? []) as any[]).map((item) => {
+    const product = item.products ?? item.product;
+    const info = productInfo?.get(item.product_id);
+    return {
+      product_id: item.product_id as string,
+      name: (product?.name as string) || 'Unnamed product',
+      sku: (product?.sku as string) || '',
+      category: (product?.category as string) || 'Uncategorized',
+      unit: info?.unit ?? 'unit',
+      current_stock: Number(item.available_quantity ?? 0),
+      reorder_level: Number(item.reorder_level ?? 0),
+      price: info?.price ?? Number(product?.price ?? 0),
+      status: (item.available_quantity <= 0 ? 'Critical' : item.available_quantity <= item.reorder_level ? 'Low' : 'Good') as StockStatus,
+    };
   });
 
-  // Format currency
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-PH', {
-      style: 'currency',
-      currency: 'PHP',
-    }).format(amount);
-  };
+  const needsReorder = inventoryItems.filter((i) => i.status !== 'Good');
+  const filteredItems = (view === 'low' ? needsReorder : inventoryItems).filter((item) => {
+    const s = searchTerm.toLowerCase();
+    return item.name.toLowerCase().includes(s) || item.sku.toLowerCase().includes(s);
+  });
 
-  const addToCart = (item: typeof inventoryItems[0]) => {
-    const existingItem = cart.find(cartItem => cartItem.product_id === item.product_id);
+  const addToCart = (item: (typeof inventoryItems)[0]) => {
+    const existingItem = cart.find((cartItem) => cartItem.product_id === item.product_id);
     if (existingItem) {
-      setCart(cart.map(cartItem =>
-        cartItem.product_id === item.product_id
-          ? { ...cartItem, quantity: cartItem.quantity + 1 }
-          : cartItem
-      ));
+      setCart(cart.map((c) => (c.product_id === item.product_id ? { ...c, quantity: c.quantity + 1 } : c)));
     } else {
       setCart([...cart, { ...item, quantity: 1 }]);
     }
@@ -138,322 +121,281 @@ const InventoryOrder = () => {
 
   const updateQuantity = (productId: string, quantity: number) => {
     if (quantity <= 0) {
-      setCart(cart.filter(item => item.product_id !== productId));
+      setCart(cart.filter((item) => item.product_id !== productId));
     } else {
-      setCart(cart.map(item =>
-        item.product_id === productId ? { ...item, quantity } : item
-      ));
+      setCart(cart.map((item) => (item.product_id === productId ? { ...item, quantity } : item)));
     }
   };
 
-  const getTotalAmount = () => {
-    return cart.reduce((total, item) => total + (item.price * item.quantity), 0);
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'Good':
-        return <Badge className="bg-green-100 text-green-800">Good Stock</Badge>;
-      case 'Low':
-        return <Badge className="bg-yellow-100 text-yellow-800">Low Stock</Badge>;
-      case 'Critical':
-        return <Badge className="bg-red-100 text-red-800">Critical</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
-
-  const getOrderStatusBadge = (status: string) => {
-    switch (status) {
-      case 'Delivered':
-        return <Badge className="bg-green-100 text-green-800">Delivered</Badge>;
-      case 'In Transit':
-        return <Badge className="bg-blue-100 text-blue-800">In Transit</Badge>;
-      case 'Processing':
-        return <Badge className="bg-yellow-100 text-yellow-800">Processing</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
+  const getTotalAmount = () => cart.reduce((total, item) => total + item.price * item.quantity, 0);
 
   const handleCheckout = () => {
     if (cart.length === 0) {
-      toast({
-        title: "Cart is Empty",
-        description: "Please add items to your cart first.",
-        variant: "destructive",
-      });
+      toast({ title: 'Your reorder list is empty', description: 'Add at least one item first.', variant: 'destructive' });
       return;
     }
 
     if (!locationId) {
       toast({
-        title: "Location Error",
-        description: "Unable to determine your location. Please contact support.",
-        variant: "destructive",
+        title: 'No branch linked to your account',
+        description: 'Please contact head office so they can link your branch.',
+        variant: 'destructive',
       });
       return;
     }
 
-    // Create order data
     const orderData = {
       franchise_location_id: locationId,
       order_type: 'inventory' as const,
       priority: 'normal' as const,
-      items: cart.map(item => ({
+      items: cart.map((item) => ({
         product_id: item.product_id,
         quantity: item.quantity,
-        unit_price: item.price
+        unit_price: item.price,
       })),
-      special_instructions: 'Inventory restock order from franchisee dashboard'
+      special_instructions: 'Inventory restock order from franchisee dashboard',
     };
 
     createOrderMutation.mutate(orderData);
   };
 
+  const inCart = useMemo(() => new Map(cart.map((c) => [c.product_id, c.quantity])), [cart]);
+  const unitOf = (id: string) => productInfo?.get(id)?.unit ?? 'unit';
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <SEO
-        title="Inventory Order - Franchisee Dashboard"
-        description="Order inventory items and manage stock levels for your franchise"
-        noIndex={true}
+    <>
+      <PageHeader
+        title="Quick reorder"
+        description="Restock items your branch already carries. Reorders go to head office for approval."
+        meta={
+          !inventoryLoading && !inventoryError ? (
+            <span>{needsReorder.length ? `${plural(needsReorder.length, 'item')} at or below reorder level` : 'All items are above reorder level'}</span>
+          ) : undefined
+        }
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link to="/product-catalog">Browse full catalog</Link>
+          </Button>
+        }
       />
-      <Navigation />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <PageHeaderWithBack
-          title="Inventory Order"
-          subtitle="Manage your stock levels and place orders"
-        />
-
-        <div className="grid lg:grid-cols-4 gap-8">
-          {/* Inventory Catalog */}
-          <div className="lg:col-span-3">
-            {/* Search and Filter */}
-            <Card className="mb-6">
-              <CardContent className="p-6">
-                <div className="flex flex-col md:flex-row gap-4">
-                  <div className="flex-1">
-                    <Input
-                      placeholder="Search inventory items..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    {categories.map((category) => (
-                      <Button
-                        key={category}
-                        variant={selectedCategory === category ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setSelectedCategory(category)}
-                      >
-                        {category}
-                      </Button>
-                    ))}
-                  </div>
+      <PageBody>
+        <div className="grid items-start gap-6 lg:grid-cols-3">
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            <Panel
+              title="Branch stock"
+              description="Stock on hand at your branch, compared with its reorder level."
+              actions={
+                <Segmented
+                  label="Show items"
+                  value={view}
+                  onChange={(v) => setParams(v === 'all' ? { view: 'all' } : {}, { replace: true })}
+                  options={[
+                    { value: 'low', label: `Needs reorder${needsReorder.length ? ` (${needsReorder.length})` : ''}` },
+                    { value: 'all', label: 'All items' },
+                  ]}
+                />
+              }
+            >
+              <div className="border-b px-4 py-3">
+                <div className="relative max-w-xs">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input
+                    type="search"
+                    aria-label="Search stock items"
+                    placeholder="Search by name or SKU"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="h-9 pl-9"
+                  />
                 </div>
-              </CardContent>
-            </Card>
-
-            {/* Inventory Items */}
-            {inventoryLoading ? (
-              <div className="grid md:grid-cols-2 gap-4 mb-8">
-                {[...Array(6)].map((_, i) => (
-                  <Card key={i}>
-                    <CardContent className="p-6">
-                      <Skeleton className="h-6 w-3/4 mb-2" />
-                      <Skeleton className="h-4 w-1/2 mb-2" />
-                      <Skeleton className="h-4 w-1/3 mb-4" />
-                      <div className="flex justify-between items-center">
-                        <Skeleton className="h-6 w-20" />
-                        <Skeleton className="h-8 w-24" />
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
               </div>
-            ) : inventoryError ? (
-              <div className="text-center p-8 text-red-600">
-                <AlertTriangle className="w-12 h-12 mx-auto mb-4" />
-                <p>Error loading inventory. Please try again later.</p>
-                <Button
-                  onClick={() => queryClient.invalidateQueries({ queryKey: ['inventory', locationId] })}
-                  className="mt-4"
-                >
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Retry
+
+              {inventoryLoading ? (
+                <RowsSkeleton rows={6} />
+              ) : inventoryError ? (
+                <ErrorState
+                  title="We couldn't load your branch stock."
+                  onRetry={() => queryClient.invalidateQueries({ queryKey: ['inventory', locationId] })}
+                />
+              ) : inventoryItems.length === 0 ? (
+                <EmptyState
+                  icon={PackageSearch}
+                  title="No stock records for your branch yet"
+                  description="Head office sets up which items your branch carries. You can still order from the full catalog."
+                  action={{ label: 'Browse full catalog', href: '/product-catalog' }}
+                />
+              ) : filteredItems.length === 0 ? (
+                searchTerm ? (
+                  <EmptyState compact title="No items match your search" action={{ label: 'Clear search', onClick: () => setSearchTerm('') }} />
+                ) : (
+                  <EmptyState
+                    compact
+                    title="Nothing needs reordering right now"
+                    description="Every item is above its reorder level."
+                    action={{ label: 'Show all items', onClick: () => setParams({ view: 'all' }, { replace: true }) }}
+                  />
+                )
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead className="text-right">On hand</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Reorder at</TableHead>
+                      <TableHead className="hidden sm:table-cell">Stock</TableHead>
+                      <TableHead className="hidden text-right md:table-cell">Price (₱)</TableHead>
+                      <TableHead className="w-[1%] text-right">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredItems.map((item) => {
+                      const qty = inCart.get(item.product_id) ?? 0;
+                      const badge = STOCK_BADGE[item.status];
+                      return (
+                        <TableRow key={item.product_id}>
+                          <TableCell className="max-w-[260px]">
+                            <p className="truncate font-medium">{item.name}</p>
+                            <p className="font-mono text-xs text-muted-foreground">{item.sku || '—'}</p>
+                            <Badge variant={badge.variant} className="mt-1 sm:hidden">
+                              {badge.label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="num whitespace-nowrap text-right">
+                            {integer(item.current_stock)} <span className="text-muted-foreground">{item.unit}</span>
+                          </TableCell>
+                          <TableCell className="num hidden text-right text-muted-foreground sm:table-cell">{integer(item.reorder_level)}</TableCell>
+                          <TableCell className="hidden sm:table-cell">
+                            <Badge variant={badge.variant}>{badge.label}</Badge>
+                          </TableCell>
+                          <TableCell className="num hidden whitespace-nowrap text-right md:table-cell">{peso(item.price)}</TableCell>
+                          <TableCell className="text-right">
+                            {qty > 0 ? (
+                              <QtyStepper
+                                label={`reorder quantity of ${item.name}`}
+                                value={qty}
+                                onChange={(n) => updateQuantity(item.product_id, n)}
+                              />
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => addToCart(item)}
+                                disabled={item.current_stock <= 0}
+                                title={item.current_stock <= 0 ? 'Out-of-stock items are ordered from the product catalog' : undefined}
+                              >
+                                Add
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </Panel>
+
+            <Panel
+              title="Recent orders"
+              description="Your branch's latest orders and where they are."
+              actions={
+                <Button asChild variant="ghost" size="sm">
+                  <Link to="/orders">View all</Link>
                 </Button>
-              </div>
-            ) : filteredItems.length === 0 ? (
-              <div className="text-center p-8 text-gray-500">
-                <Package className="w-12 h-12 mx-auto mb-4" />
-                <p>No inventory items found matching your criteria.</p>
-              </div>
+              }
+            >
+              {ordersLoading ? (
+                <RowsSkeleton rows={3} />
+              ) : orders && orders.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead className="hidden sm:table-cell">Placed</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Items</TableHead>
+                      <TableHead className="text-right">Total (₱)</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped hook rows */}
+                    {(orders as any[]).slice(0, 5).map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell>
+                          <Link to={`/orders/${order.id}`} className="whitespace-nowrap font-mono text-xs font-medium text-primary hover:underline">
+                            {order.order_number}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="num hidden whitespace-nowrap text-muted-foreground sm:table-cell" title={dateTime(order.created_at)}>
+                          {date(order.created_at)}
+                        </TableCell>
+                        <TableCell className="num hidden text-right sm:table-cell">{integer(order.order_items?.length ?? 0)}</TableCell>
+                        <TableCell className="num whitespace-nowrap text-right">{peso(order.total_amount)}</TableCell>
+                        <TableCell>
+                          <StatusBadge status={order.status} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <EmptyState compact title="No orders yet" description="Orders you place will show here with their approval status." />
+              )}
+            </Panel>
+          </div>
+
+          <Panel
+            title="Reorder list"
+            description={cart.length ? plural(cart.length, 'item') : 'Add items from your branch stock'}
+            className="lg:sticky lg:top-20"
+          >
+            {cart.length === 0 ? (
+              <EmptyState compact icon={ShoppingBasket} title="Nothing added yet" description="Use Add on any item to start a reorder." />
             ) : (
-              <div className="grid md:grid-cols-2 gap-4 mb-8">
-                {filteredItems.map((item) => (
-                  <Card key={item.product_id} className="hover:shadow-md transition-shadow">
-                    <CardContent className="p-6">
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="font-semibold text-lg mb-2">{item.name}</h3>
-                          <div className="flex items-center space-x-2 mb-2">
-                            {getStatusBadge(item.status)}
-                            <Badge variant="outline">{item.category}</Badge>
-                          </div>
-                          <p className="text-sm text-gray-600 mb-2">
-                            SKU: {item.sku}
+              <>
+                <ul className="divide-y border-b">
+                  {cart.map((item) => (
+                    <li key={item.product_id} className="space-y-2 px-4 py-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{item.name}</p>
+                          <p className="num text-xs text-muted-foreground">
+                            {peso(item.price)} / {unitOf(item.product_id)}
                           </p>
-                          <p className="text-sm text-gray-600 mb-2">
-                            Current Stock: {item.current_stock} units
-                          </p>
-                          {item.status !== 'Good' && (
-                            <div className="flex items-center space-x-1 text-sm text-orange-600">
-                              <AlertTriangle className="w-4 h-4" />
-                              <span>Reorder Level: {item.reorder_level} units</span>
-                            </div>
-                          )}
                         </div>
+                        <span className="num whitespace-nowrap text-sm font-medium">{peso(item.price * item.quantity)}</span>
                       </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-xl font-bold text-green-600">
-                          {formatCurrency(item.price)}
-                        </span>
-                        <Button
-                          onClick={() => addToCart(item)}
-                          size="sm"
-                          disabled={item.current_stock <= 0}
-                        >
-                          <ShoppingCart className="w-4 h-4 mr-2" />
-                          {item.current_stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+                      <QtyStepper
+                        label={`reorder quantity of ${item.name}`}
+                        value={item.quantity}
+                        onChange={(n) => updateQuantity(item.product_id, n)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-4 py-3 text-sm">
+                  <span className="font-semibold">
+                    Subtotal <span className="font-normal text-muted-foreground">(before VAT)</span>
+                  </span>
+                  <span className="num font-semibold">{peso(getTotalAmount())}</span>
+                </div>
+                <div className="space-y-3 p-4">
+                  <Button onClick={handleCheckout} className="w-full" disabled={createOrderMutation.isPending}>
+                    {createOrderMutation.isPending ? 'Sending reorder…' : 'Send reorder for approval'}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Head office reviews the reorder and confirms the final amount, including VAT and shipping.
+                  </p>
+                </div>
+              </>
             )}
-
-            {/* Recent Orders */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <Truck className="w-5 h-5" />
-                  <span>Recent Orders</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {ordersLoading ? (
-                  <div className="space-y-4">
-                    {[...Array(3)].map((_, i) => (
-                      <div key={i} className="p-4 bg-gray-50 rounded-lg">
-                        <Skeleton className="h-4 w-24 mb-2" />
-                        <Skeleton className="h-3 w-32" />
-                      </div>
-                    ))}
-                  </div>
-                ) : orders && orders.length > 0 ? (
-                  <div className="space-y-4">
-                    {orders.slice(0, 5).map((order) => (
-                      <div key={order.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                        <div>
-                          <div className="font-medium">{order.order_number}</div>
-                          <div className="text-sm text-gray-600">
-                            {new Date(order.order_date).toLocaleDateString()} • {order.items?.length || 0} items
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-semibold mb-1">{formatCurrency(order.total_amount)}</div>
-                          {getOrderStatusBadge(order.status)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center p-4 text-gray-500">
-                    <Truck className="w-8 h-8 mx-auto mb-2" />
-                    <p>No recent orders found.</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Shopping Cart */}
-          <div>
-            <Card className="sticky top-8">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <ShoppingCart className="w-5 h-5" />
-                  <span>Cart ({cart.length})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {cart.length === 0 ? (
-                  <p className="text-gray-500 text-center py-8">Your cart is empty</p>
-                ) : (
-                  <div className="space-y-4">
-                    {cart.map((item) => (
-                      <div key={item.product_id} className="border-b pb-4">
-                        <h4 className="font-medium text-sm mb-2">{item.name}</h4>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-sm text-gray-600">{formatCurrency(item.price)}</span>
-                          <div className="flex items-center space-x-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
-                            >
-                              <Minus className="w-3 h-3" />
-                            </Button>
-                            <span className="w-8 text-center">{item.quantity}</span>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
-                            >
-                              <Plus className="w-3 h-3" />
-                            </Button>
-                          </div>
-                        </div>
-                        <div className="text-right font-semibold">
-                          {formatCurrency(item.price * item.quantity)}
-                        </div>
-                      </div>
-                    ))}
-
-                    <Separator />
-
-                    <div className="flex justify-between items-center font-bold text-lg">
-                      <span>Total:</span>
-                      <span>{formatCurrency(getTotalAmount())}</span>
-                    </div>
-
-                    <Button
-                      onClick={handleCheckout}
-                      className="w-full"
-                      disabled={createOrderMutation.isPending}
-                    >
-                      {createOrderMutation.isPending ? (
-                        <>
-                          <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                          Placing Order...
-                        </>
-                      ) : (
-                        'Place Order'
-                      )}
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          </Panel>
         </div>
-      </main>
-    </div>
+      </PageBody>
+    </>
   );
 };
 

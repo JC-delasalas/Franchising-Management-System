@@ -23,22 +23,13 @@ export class OrderService {
       throw new Error(`Order validation failed: ${validation.errors.join(', ')}`)
     }
 
-    // 2. Check inventory availability
-    const inventoryCheck = await this.checkInventoryAvailability(orderData)
-    if (!inventoryCheck.isValid) {
-      throw new Error(`Insufficient inventory: ${inventoryCheck.errors.join(', ')}`)
-    }
-
-    // 3. Create the order
+    // 2. Create the order. A branch orders *because* it is low on stock, so we
+    //    don't require branch stock here. Stock reservation at the commissary and
+    //    billing happen only after head office approves the order (CLAUDE.md
+    //    rule 2: no automatic financial finality on submission).
     const order = await OrderAPI.createOrder(orderData)
 
-    // 4. Reserve inventory for the order
-    await this.reserveInventoryForOrder(order)
-
-    // 5. Create automatic invoice
-    await this.createInvoiceForOrder(order)
-
-    // 6. Send notifications
+    // 3. Send notifications
     await this.sendOrderNotifications(order)
 
     return order

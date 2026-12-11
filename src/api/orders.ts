@@ -97,14 +97,14 @@ export class OrderAPI extends BaseAPI {
       franchise_location_id: orderData.franchise_location_id,
       order_type: orderData.order_type,
       priority: orderData.priority || 'normal',
-      status: 'Pending',
+      // Branch orders always start in head-office review
+      status: 'pending_approval',
       subtotal,
       tax_amount: taxAmount,
       total_amount: totalAmount,
-      special_instructions: orderData.special_instructions,
-      requested_delivery_date: orderData.requested_delivery_date,
-      created_by: user.id,
-      order_date: new Date().toISOString()
+      order_notes: orderData.special_instructions,
+      estimated_delivery_date: orderData.requested_delivery_date,
+      created_by: user.id
     })
 
     // Create order items
@@ -114,8 +114,8 @@ export class OrderAPI extends BaseAPI {
           order_id: order.id,
           product_id: item.product_id,
           quantity: item.quantity,
-          unit_price: item.unit_price,
-          total_price: item.quantity * item.unit_price
+          unit_price: item.unit_price
+          // line_total / total_price are computed by the database
         })
       )
     )
@@ -276,7 +276,8 @@ export class OrderAPI extends BaseAPI {
         franchise_locations (name),
         user_profiles!created_by (full_name)
       `)
-      .eq('status', 'Pending')
+      // Orders awaiting head-office review (status set by OrdersAPI.createOrder)
+      .eq('status', 'pending_approval')
       .order('created_at', { ascending: true })
 
     if (error) throw new Error(error.message)

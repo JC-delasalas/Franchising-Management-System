@@ -140,7 +140,7 @@ export const queryClient = new QueryClient({
       networkMode: 'online',
 
       // Error handling
-      throwOnError: true, // Mutations should throw errors for proper handling
+      throwOnError: false, // Mutations report via onError toasts; a failed save must not blank the page (mutateAsync still rejects)
     },
   },
 });

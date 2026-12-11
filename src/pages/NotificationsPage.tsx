@@ -1,387 +1,316 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCheck,
+  CheckCircle2,
+  Megaphone,
+  Package,
+  PackageCheck,
+  Search,
+  Settings,
+  ShoppingCart,
+  Trash2,
+  Truck,
+  Undo2,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import { PageHeader, PageBody } from '@/components/app-shell/AppShell';
+import { Panel, EmptyState, ErrorState, RowsSkeleton, Segmented } from '@/components/app-shell/primitives';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { NotificationsAPI, NotificationWithDetails } from '@/api/notifications';
-import { 
-  ArrowLeft, 
-  Bell, 
-  Search, 
-  Filter, 
-  CheckCheck, 
-  Trash2, 
-  Settings,
-  Eye,
-  Calendar,
-  Package
-} from 'lucide-react';
+import { NotificationsAPI } from '@/api/notifications';
+import { cn } from '@/lib/utils';
+import { dateTime, integer, peso, plural, relative } from '@/lib/format';
+
+/** Notification type → label + icon. "Returned", not "Rejected", toward franchisees. */
+const TYPES: Record<string, { label: string; icon: LucideIcon }> = {
+  order_created: { label: 'Order placed', icon: ShoppingCart },
+  order_approved: { label: 'Order approved', icon: CheckCircle2 },
+  order_rejected: { label: 'Order returned', icon: Undo2 },
+  order_shipped: { label: 'Order shipped', icon: Truck },
+  order_delivered: { label: 'Order delivered', icon: PackageCheck },
+  low_stock_alert: { label: 'Low stock', icon: AlertTriangle },
+  payment_reminder: { label: 'Payment reminder', icon: Wallet },
+  system_announcement: { label: 'Announcement', icon: Megaphone },
+};
+const typeMeta = (t: string) => TYPES[t] ?? { label: 'Update', icon: Bell };
+
+type Status = 'all' | 'unread';
 
 const NotificationsPage: React.FC = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const status = (params.get('status') === 'unread' ? 'unread' : 'all') as Status;
+  const type = params.get('type') ?? 'all';
+  const q = params.get('q') ?? '';
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
 
-  // State management
-  const [searchTerm, setSearchTerm] = useState('');
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [selectedNotifications, setSelectedNotifications] = useState<string[]>([]);
+  const setParam = (k: string, v: string, def: string) => {
+    const next = new URLSearchParams(params);
+    if (v === def) next.delete(k);
+    else next.set(k, v);
+    setParams(next, { replace: true });
+    setSelected([]);
+  };
 
-  // Fetch notifications
-  const { data: notifications = [], isLoading } = useQuery({
+  const { data: notifications = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['notifications-full'],
     queryFn: () => NotificationsAPI.getNotifications(100, 0),
   });
 
-  // Mark as read mutation
-  const markAsReadMutation = useMutation({
-    mutationFn: NotificationsAPI.markAsRead,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications-full'] });
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
-    },
-  });
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['notifications-full'] });
+    queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
+  };
 
-  // Mark all as read mutation
-  const markAllAsReadMutation = useMutation({
+  const markAsRead = useMutation({ mutationFn: NotificationsAPI.markAsRead, onSuccess: invalidate });
+  const markAllAsRead = useMutation({
     mutationFn: NotificationsAPI.markAllAsRead,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications-full'] });
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
-      toast({
-        title: "Success",
-        description: "All notifications marked as read.",
-      });
+      invalidate();
+      toast({ title: 'All notifications marked as read' });
     },
   });
-
-  // Delete notification mutation
-  const deleteNotificationMutation = useMutation({
-    mutationFn: NotificationsAPI.deleteNotification,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications-full'] });
-      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
-      setSelectedNotifications([]);
+  const remove = useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (const id of ids) await NotificationsAPI.deleteNotification(id);
+      return ids.length;
     },
+    onSuccess: (n) => {
+      invalidate();
+      setSelected([]);
+      toast({ title: `${plural(n, 'notification')} deleted` });
+    },
+    onError: () => toast({ title: 'Some notifications could not be deleted', description: 'Try again.', variant: 'destructive' }),
   });
 
-  // Filter notifications
-  const filteredNotifications = notifications.filter(notification => {
-    const matchesSearch = notification.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         notification.message.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = typeFilter === 'all' || notification.type === typeFilter;
-    const matchesStatus = statusFilter === 'all' || 
-                         (statusFilter === 'read' && notification.is_read) ||
-                         (statusFilter === 'unread' && !notification.is_read);
-    
-    return matchesSearch && matchesType && matchesStatus;
-  });
-
-  const handleSelectNotification = (notificationId: string) => {
-    setSelectedNotifications(prev => 
-      prev.includes(notificationId) 
-        ? prev.filter(id => id !== notificationId)
-        : [...prev, notificationId]
+  const filtered = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return notifications.filter(
+      (n) =>
+        (status === 'all' || !n.is_read) &&
+        (type === 'all' || n.type === type) &&
+        (!term || n.title.toLowerCase().includes(term) || n.message.toLowerCase().includes(term))
     );
-  };
+  }, [notifications, q, status, type]);
 
-  const handleSelectAll = () => {
-    if (selectedNotifications.length === filteredNotifications.length) {
-      setSelectedNotifications([]);
-    } else {
-      setSelectedNotifications(filteredNotifications.map(n => n.id));
-    }
-  };
+  const presentTypes = useMemo(() => Array.from(new Set(notifications.map((n) => n.type))), [notifications]);
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const allSelected = filtered.length > 0 && selected.length === filtered.length;
 
-  const handleBulkDelete = () => {
-    if (selectedNotifications.length === 0) return;
-    
-    if (window.confirm(`Are you sure you want to delete ${selectedNotifications.length} notification(s)?`)) {
-      selectedNotifications.forEach(id => {
-        deleteNotificationMutation.mutate(id);
-      });
-    }
-  };
-
-  const handleBulkMarkAsRead = () => {
-    if (selectedNotifications.length === 0) return;
-    
-    selectedNotifications.forEach(id => {
-      const notification = notifications.find(n => n.id === id);
-      if (notification && !notification.is_read) {
-        markAsReadMutation.mutate(id);
-      }
+  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const markSelectedRead = () => {
+    selected.forEach((id) => {
+      const n = notifications.find((x) => x.id === id);
+      if (n && !n.is_read) markAsRead.mutate(id);
     });
-    setSelectedNotifications([]);
+    setSelected([]);
   };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'urgent':
-        return 'border-l-red-500';
-      case 'high':
-        return 'border-l-orange-500';
-      case 'medium':
-        return 'border-l-yellow-500';
-      case 'low':
-      default:
-        return 'border-l-blue-500';
-    }
-  };
-
-  const unreadCount = notifications.filter(n => !n.is_read).length;
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <Bell className="w-12 h-12 text-gray-400 mx-auto mb-4 animate-pulse" />
-          <p>Loading notifications...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center">
-              <Link to="/franchisee-dashboard">
-                <Button variant="ghost" size="sm">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to Dashboard
-                </Button>
-              </Link>
-              <h1 className="text-xl font-semibold ml-4">Notifications</h1>
-            </div>
-            
-            <div className="flex items-center space-x-4">
-              {unreadCount > 0 && (
-                <Badge variant="secondary" className="px-3 py-1">
-                  {unreadCount} Unread
-                </Badge>
-              )}
+    <>
+      <PageHeader
+        title="Notifications"
+        description="Order updates, stock alerts and announcements from head office."
+        meta={!isLoading && !isError ? <span>{unreadCount === 0 ? 'All caught up' : `${integer(unreadCount)} unread`}</span> : undefined}
+        actions={
+          <>
+            {unreadCount > 0 && (
+              <Button variant="outline" size="sm" onClick={() => markAllAsRead.mutate()} disabled={markAllAsRead.isPending}>
+                <CheckCheck aria-hidden="true" />
+                {markAllAsRead.isPending ? 'Marking…' : 'Mark all as read'}
+              </Button>
+            )}
+            <Button asChild variant="outline" size="sm">
               <Link to="/notification-settings">
-                <Button variant="outline" size="sm">
-                  <Settings className="w-4 h-4 mr-2" />
-                  Settings
-                </Button>
+                <Settings aria-hidden="true" />
+                Settings
               </Link>
+            </Button>
+          </>
+        }
+      />
+      <PageBody>
+        <div className="max-w-[1080px] space-y-6">
+        <Panel
+          title={status === 'unread' ? 'Unread' : 'All notifications'}
+          description={isLoading ? 'Loading…' : `${plural(filtered.length, 'notification')}${filtered.length !== notifications.length ? ` of ${integer(notifications.length)}` : ''}`}
+          actions={
+            <Segmented
+              label="Show"
+              value={status}
+              onChange={(v) => setParam('status', v, 'all')}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'unread', label: 'Unread' },
+              ]}
+            />
+          }
+        >
+          <div className="flex flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-3">
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={() => setSelected(allSelected ? [] : filtered.map((n) => n.id))}
+                aria-label="Select all shown notifications"
+                disabled={filtered.length === 0}
+              />
+              {selected.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">{integer(selected.length)} selected</span>
+                  <Button size="sm" variant="outline" onClick={markSelectedRead}>
+                    Mark as read
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setConfirmDelete(selected)}>
+                    Delete…
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            <div className="flex flex-1 items-center gap-2 sm:justify-end">
+              <div className="relative w-full sm:w-60">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  value={q}
+                  onChange={(e) => setParam('q', e.target.value, '')}
+                  placeholder="Search notifications"
+                  aria-label="Search notifications"
+                  className="h-8 pl-8 text-sm"
+                />
+              </div>
+              <Select value={type} onValueChange={(v) => setParam('type', v, 'all')}>
+                <SelectTrigger className="h-8 w-44 text-sm" aria-label="Filter by type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All types</SelectItem>
+                  {presentTypes.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {typeMeta(t).label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
-        </div>
-      </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Filters and Actions */}
-        <Card className="mb-6">
-          <CardContent className="p-4">
-            <div className="flex flex-col lg:flex-row gap-4">
-              {/* Search */}
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                  <Input
-                    placeholder="Search notifications..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-
-              {/* Filters */}
-              <div className="flex gap-2">
-                <Select value={typeFilter} onValueChange={setTypeFilter}>
-                  <SelectTrigger className="w-40">
-                    <Filter className="w-4 h-4 mr-2" />
-                    <SelectValue placeholder="Type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Types</SelectItem>
-                    <SelectItem value="order_approved">Order Approved</SelectItem>
-                    <SelectItem value="order_rejected">Order Rejected</SelectItem>
-                    <SelectItem value="order_shipped">Order Shipped</SelectItem>
-                    <SelectItem value="order_delivered">Order Delivered</SelectItem>
-                    <SelectItem value="order_created">Order Created</SelectItem>
-                    <SelectItem value="system_announcement">System</SelectItem>
-                    <SelectItem value="low_stock_alert">Low Stock</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="w-32">
-                    <SelectValue placeholder="Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="unread">Unread</SelectItem>
-                    <SelectItem value="read">Read</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-2">
-                {unreadCount > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => markAllAsReadMutation.mutate()}
-                    disabled={markAllAsReadMutation.isPending}
-                  >
-                    <CheckCheck className="w-4 h-4 mr-2" />
-                    Mark All Read
-                  </Button>
-                )}
-                
-                {selectedNotifications.length > 0 && (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleBulkMarkAsRead}
-                    >
-                      Mark Read ({selectedNotifications.length})
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleBulkDelete}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      Delete ({selectedNotifications.length})
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Bulk Selection */}
-            {filteredNotifications.length > 0 && (
-              <div className="flex items-center mt-4 pt-4 border-t">
-                <Checkbox
-                  checked={selectedNotifications.length === filteredNotifications.length}
-                  onCheckedChange={handleSelectAll}
-                />
-                <span className="ml-2 text-sm text-gray-600">
-                  Select all {filteredNotifications.length} notifications
-                </span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Notifications List */}
-        {filteredNotifications.length === 0 ? (
-          <Card>
-            <CardContent className="p-12 text-center">
-              <Bell className="w-16 h-16 text-gray-400 mx-auto mb-6" />
-              <h2 className="text-2xl font-semibold mb-4">
-                {notifications.length === 0 ? 'No notifications yet' : 'No notifications match your filters'}
-              </h2>
-              <p className="text-gray-600 mb-6">
-                {notifications.length === 0 
-                  ? 'You\'ll see notifications here when you have updates.'
-                  : 'Try adjusting your search or filter criteria.'
-                }
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {filteredNotifications.map((notification) => {
-              const display = NotificationsAPI.getNotificationDisplay(notification.type);
-              const timeAgo = NotificationsAPI.formatNotificationTime(notification.created_at);
-              
-              return (
-                <Card 
-                  key={notification.id} 
-                  className={`hover:shadow-md transition-shadow border-l-4 ${getPriorityColor(notification.priority)} ${
-                    !notification.is_read ? 'bg-blue-50' : ''
-                  }`}
-                >
-                  <CardContent className="p-4">
-                    <div className="flex items-start space-x-3">
-                      <Checkbox
-                        checked={selectedNotifications.includes(notification.id)}
-                        onCheckedChange={() => handleSelectNotification(notification.id)}
-                      />
-                      
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg ${display.bgColor}`}>
-                        <span>{display.icon}</span>
+          {isError ? (
+            <ErrorState onRetry={() => refetch()} />
+          ) : isLoading ? (
+            <RowsSkeleton rows={5} />
+          ) : notifications.length === 0 ? (
+            <EmptyState icon={Bell} title="No notifications yet" description="Order updates and announcements from head office will appear here." />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              compact
+              title={status === 'unread' && !q && type === 'all' ? 'No unread notifications' : 'No notifications match'}
+              description={status === 'unread' && !q && type === 'all' ? 'You’re all caught up.' : 'Try a different search or type.'}
+              action={{ label: 'Clear filters', onClick: () => { setParams(new URLSearchParams(), { replace: true }); setSelected([]); } }}
+            />
+          ) : (
+            <ul className="divide-y">
+              {filtered.map((n) => {
+                const meta = typeMeta(n.type);
+                const Icon = meta.icon;
+                const urgent = n.priority === 'high' || n.priority === 'urgent';
+                return (
+                  <li key={n.id} className={cn('flex items-start gap-3 px-4 py-3.5', !n.is_read && 'bg-primary/[0.03]')}>
+                    <Checkbox
+                      className="mt-1"
+                      checked={selected.includes(n.id)}
+                      onCheckedChange={() => toggle(n.id)}
+                      aria-label={`Select “${n.title}”`}
+                    />
+                    <div className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md border bg-card text-muted-foreground">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {!n.is_read && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
+                        <p className={cn('text-sm', n.is_read ? 'font-medium text-foreground/80' : 'font-semibold')}>{n.title}</p>
+                        {urgent && <Badge variant="warning">High priority</Badge>}
                       </div>
-                      
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <h3 className={`font-semibold ${!notification.is_read ? 'text-gray-900' : 'text-gray-700'}`}>
-                              {notification.title}
-                            </h3>
-                            <p className="text-gray-600 mt-1">
-                              {notification.message}
-                            </p>
-                            
-                            {notification.related_order && (
-                              <div className="mt-2 flex items-center text-sm text-gray-500">
-                                <Package className="w-4 h-4 mr-1" />
-                                Order #{notification.related_order.order_number} • ₱{notification.related_order.total_amount?.toLocaleString()}
-                              </div>
-                            )}
-                            
-                            <div className="flex items-center mt-3 text-sm text-gray-500">
-                              <Calendar className="w-4 h-4 mr-1" />
-                              {timeAgo}
-                              <Badge variant="outline" className="ml-3 text-xs">
-                                {notification.priority}
-                              </Badge>
-                            </div>
-                          </div>
-                          
-                          <div className="flex items-center space-x-2 ml-4">
-                            {!notification.is_read && (
-                              <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                            )}
-                            
-                            {notification.action_url && (
-                              <Link to={notification.action_url}>
-                                <Button variant="outline" size="sm">
-                                  <Eye className="w-4 h-4 mr-2" />
-                                  View
-                                </Button>
-                              </Link>
-                            )}
-                            
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => deleteNotificationMutation.mutate(notification.id)}
-                              disabled={deleteNotificationMutation.isPending}
-                              className="text-red-600 hover:text-red-700"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
+                      <p className="mt-0.5 text-sm text-muted-foreground">{n.message}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span>{meta.label}</span>
+                        <span title={dateTime(n.created_at)}>{relative(n.created_at)}</span>
+                        {n.related_order && (
+                          <span className="inline-flex items-center gap-1">
+                            <Package className="size-3.5" aria-hidden="true" />
+                            <span className="font-mono">{n.related_order.order_number}</span>
+                            {n.related_order.total_amount != null && <span className="num">· {peso(n.related_order.total_amount)}</span>}
+                          </span>
+                        )}
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {n.action_url && (
+                        <Button asChild size="sm" variant="outline">
+                          <Link to={n.action_url} onClick={() => !n.is_read && markAsRead.mutate(n.id)}>
+                            View
+                          </Link>
+                        </Button>
+                      )}
+                      {!n.is_read && (
+                        <Button size="icon" variant="ghost" className="size-8" aria-label="Mark as read" title="Mark as read" onClick={() => markAsRead.mutate(n.id)}>
+                          <CheckCheck aria-hidden="true" />
+                        </Button>
+                      )}
+                      <Button size="icon" variant="ghost" className="size-8 text-muted-foreground" aria-label="Delete notification" title="Delete" onClick={() => setConfirmDelete([n.id])}>
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+        </div>
+      </PageBody>
+
+      <AlertDialog open={!!confirmDelete} onOpenChange={(o) => !o && setConfirmDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {confirmDelete && confirmDelete.length > 1 ? plural(confirmDelete.length, 'notification') : 'this notification'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Deleted notifications are removed from your list only. The orders and records they refer to are not affected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (confirmDelete) remove.mutate(confirmDelete);
+                setConfirmDelete(null);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };
 

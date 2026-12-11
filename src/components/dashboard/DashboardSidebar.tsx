@@ -1,3 +1,4 @@
+import { useInAppShell } from '@/components/app-shell/AppShell';
 
 import React, { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -27,6 +28,8 @@ import {
 } from 'lucide-react';
 
 const DashboardSidebar = React.memo(() => {
+  // Inside the app shell the shell owns navigation.
+  const inShell = useInAppShell();
   const location = useLocation();
   const { user } = useAuth();
   const { hasSupplierRead, hasSupplierWrite } = useSupplierPermissions();
@@ -108,6 +111,8 @@ const DashboardSidebar = React.memo(() => {
       roles: ['franchisor', 'admin']
     }] : [])
   ], [location.pathname, hasSupplierRead, hasSupplierWrite]);
+
+  if (inShell) return null;
 
   return (
     <div className="w-64 bg-white shadow-lg h-screen sticky top-0">

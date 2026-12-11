@@ -1,296 +1,219 @@
-import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { useAuth } from '@/hooks/useAuth';
+import React, { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Package, Plus, Search, Truck } from 'lucide-react';
 import { useSupplierPermissions } from '@/components/auth/SupplierRouteGuard';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader, PageBody } from '@/components/app-shell/AppShell';
+import { Kpi, Panel, EmptyState, ErrorState, RowsSkeleton } from '@/components/app-shell/primitives';
+import { StatusBadge } from '@/components/app-shell/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { integer, manilaISODate, plural } from '@/lib/format';
 import {
-  Plus,
-  Search,
-  Filter,
-  Truck,
-  Phone,
-  Mail,
-  MapPin,
-  Star,
-  Clock,
-  AlertTriangle,
-  CheckCircle
-} from 'lucide-react';
-
-interface Supplier {
-  id: string;
-  name: string;
-  code: string;
-  supplier_type: 'primary' | 'backup' | 'emergency' | 'specialty';
-  status: 'active' | 'inactive' | 'suspended' | 'pending';
-  contact_name: string;
-  contact_email: string;
-  contact_phone: string;
-  lead_time_days: number;
-  created_at: string;
-  supplier_performance?: {
-    overall_rating: number;
-    on_time_delivery_rate: number;
-  };
-}
+  latestBySupplier,
+  pct,
+  rating,
+  supplierTypeLabel,
+  useContracts,
+  usePerformance,
+  usePurchaseOrders,
+  useSuppliers,
+  isContractInForce,
+} from '@/components/suppliers/supplier-data';
 
 const SuppliersListPage: React.FC = () => {
-  const { user } = useAuth();
   const { hasSupplierWrite } = useSupplierPermissions();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
+  const [params, setParams] = useSearchParams();
+  const q = params.get('q') ?? '';
+  const status = params.get('status') ?? 'all';
 
-  // Fetch suppliers data
-  const { data: suppliers, isLoading, error, refetch } = useQuery({
-    queryKey: ['suppliers', searchTerm, statusFilter, typeFilter],
-    queryFn: async () => {
-      // This would be replaced with actual API call
-      const response = await fetch('/api/suppliers?' + new URLSearchParams({
-        search: searchTerm,
-        status: statusFilter !== 'all' ? statusFilter : '',
-        supplier_type: typeFilter !== 'all' ? typeFilter : ''
-      }), {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
-        }
-      });
+  const suppliers = useSuppliers();
+  const performance = usePerformance();
+  const contracts = useContracts();
+  const pos = usePurchaseOrders();
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch suppliers');
-      }
+  const perfBy = useMemo(() => latestBySupplier(performance.data), [performance.data]);
+  const today = manilaISODate();
 
-      const data = await response.json();
-      return data.suppliers || [];
-    },
-    staleTime: 30000,
-    retry: 2
-  });
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'active': return 'bg-green-100 text-green-800';
-      case 'inactive': return 'bg-gray-100 text-gray-800';
-      case 'suspended': return 'bg-red-100 text-red-800';
-      case 'pending': return 'bg-yellow-100 text-yellow-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
+  const setParam = (k: string, v: string) => {
+    const next = new URLSearchParams(params);
+    if (!v || v === 'all') next.delete(k);
+    else next.set(k, v);
+    setParams(next, { replace: true });
   };
 
-  const getTypeColor = (type: string) => {
-    switch (type) {
-      case 'primary': return 'bg-blue-100 text-blue-800';
-      case 'backup': return 'bg-purple-100 text-purple-800';
-      case 'emergency': return 'bg-orange-100 text-orange-800';
-      case 'specialty': return 'bg-indigo-100 text-indigo-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'active': return <CheckCircle className="h-4 w-4 text-green-600" />;
-      case 'suspended': return <AlertTriangle className="h-4 w-4 text-red-600" />;
-      case 'pending': return <Clock className="h-4 w-4 text-yellow-600" />;
-      default: return <Clock className="h-4 w-4 text-gray-600" />;
-    }
-  };
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <Alert className="mb-6">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-              Failed to load suppliers. Please try again.
-            </AlertDescription>
-          </Alert>
-          <Button onClick={() => refetch()}>Retry</Button>
-        </div>
-      </div>
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (suppliers.data ?? []).filter(
+      (s) =>
+        (status === 'all' || s.status === status) &&
+        (!needle ||
+          s.name.toLowerCase().includes(needle) ||
+          (s.code ?? '').toLowerCase().includes(needle) ||
+          (s.contact_name ?? '').toLowerCase().includes(needle))
     );
-  }
+  }, [suppliers.data, q, status]);
+
+  const openPos = (pos.data ?? []).filter((p) => !['received', 'cancelled'].includes(p.status));
+  const activeContracts = (contracts.data ?? []).filter((c) => isContractInForce(c, today));
+  const avgOnTime = (() => {
+    const vals = [...perfBy.values()].map((p) => Number(p.on_time_delivery_rate)).filter((n) => Number.isFinite(n));
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  })();
+  const filtered = q || status !== 'all';
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto p-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 flex items-center">
-              <Truck className="h-8 w-8 mr-3 text-blue-600" />
-              Supplier Management
-            </h1>
-            <p className="text-gray-600 mt-1">
-              Manage your supplier network and relationships
-            </p>
-          </div>
-          
-          {hasSupplierWrite && (
-            <Button asChild>
-              <Link to="/suppliers/create">
-                <Plus className="h-4 w-4 mr-2" />
-                Add Supplier
+    <>
+      <PageHeader
+        title="Suppliers"
+        description="Approved suppliers for the network. Branches order through head office; they cannot add or change suppliers."
+        actions={
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/suppliers/products">
+                <Package aria-hidden="true" />
+                Supplier products
               </Link>
             </Button>
-          )}
+            {hasSupplierWrite && (
+              <Button asChild size="sm">
+                <Link to="/suppliers/create">
+                  <Plus aria-hidden="true" />
+                  Add supplier
+                </Link>
+              </Button>
+            )}
+          </>
+        }
+      />
+      <PageBody>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Kpi
+            label="Active suppliers"
+            period="Current"
+            loading={suppliers.isLoading}
+            value={integer((suppliers.data ?? []).filter((s) => s.status === 'active').length)}
+            hint={suppliers.data ? `of ${plural(suppliers.data.length, 'supplier')}` : undefined}
+          />
+          <Kpi
+            label="Open purchase orders"
+            period="Not yet received"
+            loading={pos.isLoading}
+            value={integer(openPos.length)}
+            href="/suppliers/purchase-orders"
+          />
+          <Kpi
+            label="Active contracts"
+            period="As of today"
+            loading={contracts.isLoading}
+            value={integer(activeContracts.length)}
+            href="/suppliers/contracts"
+          />
+          <Kpi
+            label="Average on-time delivery"
+            period="Latest review period"
+            loading={performance.isLoading}
+            value={pct(avgOnTime)}
+            href="/suppliers/performance"
+          />
         </div>
 
-        {/* Filters */}
-        <Card className="mb-6">
-          <CardContent className="p-4">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+        <Panel
+          title="Supplier directory"
+          description={suppliers.data ? `${plural(rows.length, 'supplier')}${filtered ? ' match your filters' : ''}` : undefined}
+          actions={
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input
-                  placeholder="Search suppliers..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
+                  aria-label="Search suppliers"
+                  placeholder="Search name, code or contact"
+                  value={q}
+                  onChange={(e) => setParam('q', e.target.value)}
+                  className="h-8 w-56 pl-8 text-sm"
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <Filter className="h-4 w-4 text-gray-400" />
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm"
-                >
-                  <option value="all">All Status</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                  <option value="suspended">Suspended</option>
-                  <option value="pending">Pending</option>
-                </select>
-                <select
-                  value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm"
-                >
-                  <option value="all">All Types</option>
-                  <option value="primary">Primary</option>
-                  <option value="backup">Backup</option>
-                  <option value="emergency">Emergency</option>
-                  <option value="specialty">Specialty</option>
-                </select>
-              </div>
+              <Select value={status} onValueChange={(v) => setParam('status', v)}>
+                <SelectTrigger className="h-8 w-36 text-sm" aria-label="Filter by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="suspended">On hold</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Suppliers Grid */}
-        {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <Card key={index}>
-                <CardHeader>
-                  <Skeleton className="h-6 w-48" />
-                  <Skeleton className="h-4 w-32" />
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-4 w-1/2" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : suppliers?.length === 0 ? (
-          <Card>
-            <CardContent className="p-12 text-center">
-              <Truck className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-xl font-medium text-gray-900 mb-2">No suppliers found</h3>
-              <p className="text-gray-600 mb-6">
-                {searchTerm || statusFilter !== 'all' || typeFilter !== 'all'
-                  ? 'Try adjusting your search criteria.'
-                  : 'Get started by adding your first supplier.'}
-              </p>
-              {hasSupplierWrite && (
-                <Button asChild>
-                  <Link to="/suppliers/create">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add First Supplier
-                  </Link>
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {suppliers?.map((supplier: Supplier) => (
-              <Card key={supplier.id} className="hover:shadow-lg transition-shadow">
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="text-lg font-semibold text-gray-900 mb-1">
-                        {supplier.name}
-                      </CardTitle>
-                      <p className="text-sm text-gray-500">Code: {supplier.code}</p>
-                    </div>
-                    <div className="flex items-center space-x-1">
-                      {getStatusIcon(supplier.status)}
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Badge className={getStatusColor(supplier.status)}>
-                      {supplier.status}
-                    </Badge>
-                    <Badge className={getTypeColor(supplier.supplier_type)}>
-                      {supplier.supplier_type}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    <div className="flex items-center text-sm text-gray-600">
-                      <Mail className="h-4 w-4 mr-2 flex-shrink-0" />
-                      <span className="truncate">{supplier.contact_email}</span>
-                    </div>
-                    <div className="flex items-center text-sm text-gray-600">
-                      <Phone className="h-4 w-4 mr-2 flex-shrink-0" />
-                      <span>{supplier.contact_phone}</span>
-                    </div>
-                    <div className="flex items-center text-sm text-gray-600">
-                      <Clock className="h-4 w-4 mr-2 flex-shrink-0" />
-                      <span>{supplier.lead_time_days} days lead time</span>
-                    </div>
-                    
-                    {supplier.supplier_performance && (
-                      <div className="flex items-center justify-between pt-2 border-t">
-                        <div className="flex items-center text-sm">
-                          <Star className="h-4 w-4 text-yellow-500 mr-1" />
-                          <span>{supplier.supplier_performance.overall_rating.toFixed(1)}</span>
-                        </div>
-                        <div className="text-sm text-gray-600">
-                          {supplier.supplier_performance.on_time_delivery_rate.toFixed(0)}% on-time
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div className="mt-4 pt-4 border-t">
-                    <Button asChild variant="outline" className="w-full">
-                      <Link to={`/suppliers/${supplier.id}`}>
-                        View Details
-                      </Link>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+          }
+        >
+          {suppliers.isError ? (
+            <ErrorState title="We couldn't load suppliers." onRetry={() => suppliers.refetch()} />
+          ) : suppliers.isLoading ? (
+            <RowsSkeleton rows={4} />
+          ) : rows.length === 0 ? (
+            filtered ? (
+              <EmptyState
+                icon={Search}
+                title="No suppliers match your filters"
+                action={{ label: 'Clear filters', onClick: () => setParams({}, { replace: true }) }}
+              />
+            ) : (
+              <EmptyState
+                icon={Truck}
+                title="No suppliers yet"
+                description="Add the suppliers your branches order from so purchase orders and contracts can be tracked."
+                action={hasSupplierWrite ? { label: 'Add supplier', href: '/suppliers/create' } : undefined}
+              />
+            )
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Supplier</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead className="hidden lg:table-cell">Contact</TableHead>
+                  <TableHead className="hidden lg:table-cell">Payment terms</TableHead>
+                  <TableHead className="text-right">Lead time</TableHead>
+                  <TableHead className="text-right">On-time</TableHead>
+                  <TableHead className="text-right">Rating</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((s) => {
+                  const p = perfBy.get(s.id);
+                  return (
+                    <TableRow key={s.id}>
+                      <TableCell>
+                        <Link to={`/suppliers/${s.id}`} className="font-medium hover:underline">
+                          {s.name}
+                        </Link>
+                        {s.code && <div className="whitespace-nowrap font-mono text-2xs text-muted-foreground">{s.code}</div>}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{supplierTypeLabel(s.supplier_type)}</TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        <div>{s.contact_name ?? '—'}</div>
+                        <div className="text-xs text-muted-foreground">{s.contact_email ?? ''}</div>
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground lg:table-cell">{s.payment_terms ?? '—'}</TableCell>
+                      <TableCell className="num whitespace-nowrap text-right">{plural(s.lead_time_days, 'day')}</TableCell>
+                      <TableCell className="num text-right">{pct(p?.on_time_delivery_rate)}</TableCell>
+                      <TableCell className="num whitespace-nowrap text-right">{rating(p?.overall_rating)}</TableCell>
+                      <TableCell>
+                        <StatusBadge status={s.status} />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </Panel>
+      </PageBody>
+    </>
   );
 };
 

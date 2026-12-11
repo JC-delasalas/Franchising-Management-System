@@ -1,3 +1,4 @@
+import { useInAppShell } from '@/components/app-shell/AppShell';
 
 import React, { useState, useCallback, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -8,6 +9,8 @@ import { MobileMenu } from '@/components/navigation/MobileMenu';
 import { useNavigationData } from '@/components/navigation/useNavigationData';
 
 const Navigation = React.memo(() => {
+  // Inside the app shell the shell owns navigation.
+  const inShell = useInAppShell();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const { navigationLinks } = useNavigationData();
@@ -20,21 +23,23 @@ const Navigation = React.memo(() => {
 
   const memoizedNavigationLinks = useMemo(() => navigationLinks, [navigationLinks]);
 
+  if (inShell) return null;
+
   return (
-    <nav className="bg-white shadow-sm border-b sticky top-0 z-40" role="navigation" aria-label="Main navigation">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <nav className="sticky top-0 z-40 border-b bg-card" role="navigation" aria-label="Main navigation">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           <Logo size="md" />
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center space-x-6 lg:space-x-8">
+          <div className="hidden items-center gap-7 text-sm md:flex">
             <NavigationLinks 
               links={memoizedNavigationLinks}
               onNavClick={handleNavClick}
             />
 
-            <Button asChild className="bg-blue-600 hover:bg-blue-700 ml-4">
-              <Link to="/apply">Apply Now</Link>
+            <Button asChild size="sm" className="ml-2">
+              <Link to="/apply">Apply now</Link>
             </Button>
           </div>
 
