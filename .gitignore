@@ -21,7 +21,9 @@ dist-ssr
 
 # Supabase CLI binaries — install via package manager or path, not commit
 supabase.exe
-supabase
+/supabase
+# ...but keep the supabase/ project directory (migrations, seed, config)
+!/supabase/
 supabase.tar.gz
 
 # Editor directories and files

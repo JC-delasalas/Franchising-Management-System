@@ -10,19 +10,36 @@ A comprehensive, high-performance franchise management platform designed for sca
 
 ## 🚀 Quick Start
 
+### Local development (Docker + local Supabase)
+
 ```bash
-# Clone and setup
 git clone https://github.com/JC-delasalas/Franchising-Management-System.git
 cd Franchising-Management-System
 npm install
 
-# Configure environment
-cp .env.example .env.local
-# Add your Supabase credentials
+# Start local Supabase (applies supabase/migrations + supabase/seed.sql)
+npx supabase@2 start
 
-# Start development
-npm run dev
+# Point the app at it: set VITE_SUPABASE_URL=http://127.0.0.1:54321 and
+# VITE_SUPABASE_ANON_KEY=<ANON_KEY printed by `supabase start`>
+cp .env.example .env.local
+
+npm run dev   # http://localhost:8080
 ```
+
+Rebuild the database from scratch at any time with `npx supabase@2 db reset`.
+
+**Demo accounts** (password `Demo123!`, local seed only):
+
+| Email | Role |
+|---|---|
+| `franchisor@demo.com` | Head office (franchisor) |
+| `admin@demo.com` | Head office (admin) |
+| `franchisee@demo.com` | Franchisee with 2 branches |
+| `juan@demo.com`, `ana@demo.com` | Franchisees |
+| `applicant@demo.com` | Prospective franchisee (applications under review) |
+
+The legacy migrations that could not be replayed are archived in `docs/archive/legacy-migrations/`.
 
 **Live Demo**: [https://franchising-management-system-tg5m.vercel.app/](https://franchising-management-system-tg5m.vercel.app/)
 
