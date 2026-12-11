@@ -72,7 +72,8 @@ const InventoryOrder = () => {
 
   // Create order mutation
   const createOrderMutation = useMutation({
-    mutationFn: OrderService.createOrderWithValidation,
+    mutationFn: (data: Parameters<typeof OrderService.createOrderWithValidation>[0]) =>
+      OrderService.createOrderWithValidation(data),
     onSuccess: () => {
       toast({
         title: "Order Created Successfully!",

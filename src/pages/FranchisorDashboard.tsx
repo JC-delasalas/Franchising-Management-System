@@ -203,7 +203,7 @@ const FranchisorDashboard = () => {
   // Optimized pending orders query
   const { data: pendingOrders, isLoading: pendingOrdersLoading } = useQuery({
     queryKey: queryKeys.orders.pending(user?.id || ''),
-    queryFn: OrdersAPI.getPendingOrders,
+    queryFn: () => OrdersAPI.getPendingOrders(),
     enabled: !!user?.id,
     staleTime: 1 * 60 * 1000, // 1 minute
     gcTime: 3 * 60 * 1000, // 3 minutes

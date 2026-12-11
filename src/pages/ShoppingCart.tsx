@@ -15,7 +15,7 @@ import {
   Plus,
   Minus,
   Trash2,
-  ShoppingCart,
+  ShoppingCart as ShoppingCartIcon,
   Package,
   AlertTriangle,
   CreditCard,
@@ -34,7 +34,7 @@ const ShoppingCart: React.FC = () => {
   // Fetch cart summary with optimized configuration for performance
   const { data: cartSummary, isLoading, refetch, error, isError, isFetching, status, fetchStatus } = useQuery<CartSummary>({
     queryKey: queryKeys.cart.summary,
-    queryFn: CartAPI.getCartSummary,
+    queryFn: () => CartAPI.getCartSummary(),
     retry: (failureCount, error) => {
       // Don't retry on authentication errors
       if (error?.message?.includes('Authentication failed') || error?.message?.includes('not authenticated')) {
@@ -60,7 +60,7 @@ const ShoppingCart: React.FC = () => {
   // Validate cart with proper error handling
   const { data: validation } = useQuery({
     queryKey: queryKeys.cart.validation,
-    queryFn: CartAPI.validateCart,
+    queryFn: () => CartAPI.validateCart(),
     enabled: !!cartSummary?.items.length,
     retry: 1, // Only retry once for validation
     staleTime: 30 * 1000, // 30 seconds
@@ -139,7 +139,7 @@ const ShoppingCart: React.FC = () => {
 
   // Clear cart mutation
   const clearCartMutation = useMutation({
-    mutationFn: CartAPI.clearCart,
+    mutationFn: () => CartAPI.clearCart(),
     onSuccess: () => {
       refetch();
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.count });
@@ -193,7 +193,7 @@ const ShoppingCart: React.FC = () => {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <ShoppingCart className="w-12 h-12 text-gray-400 mx-auto mb-4 animate-pulse" />
+          <ShoppingCartIcon className="w-12 h-12 text-gray-400 mx-auto mb-4 animate-pulse" />
           <p>Loading your cart...</p>
           <p className="text-sm text-gray-500 mt-2">This should only take a moment</p>
         </div>
@@ -206,7 +206,7 @@ const ShoppingCart: React.FC = () => {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center max-w-md mx-auto p-6">
-          <ShoppingCart className="w-12 h-12 text-yellow-400 mx-auto mb-4" />
+          <ShoppingCartIcon className="w-12 h-12 text-yellow-400 mx-auto mb-4" />
           <h2 className="text-xl font-semibold text-gray-900 mb-2">
             Cart Loading Timeout
           </h2>
@@ -234,7 +234,7 @@ const ShoppingCart: React.FC = () => {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center max-w-md mx-auto p-6">
-          <ShoppingCart className="w-12 h-12 text-red-400 mx-auto mb-4" />
+          <ShoppingCartIcon className="w-12 h-12 text-red-400 mx-auto mb-4" />
           <h2 className="text-xl font-semibold text-gray-900 mb-2">
             {isAuthError ? 'Authentication Required' : 'Cart Loading Error'}
           </h2>
@@ -297,7 +297,7 @@ const ShoppingCart: React.FC = () => {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <Card>
             <CardContent className="p-12 text-center">
-              <ShoppingCart className="w-16 h-16 text-gray-400 mx-auto mb-6" />
+              <ShoppingCartIcon className="w-16 h-16 text-gray-400 mx-auto mb-6" />
               <h2 className="text-2xl font-semibold mb-4">Your cart is empty</h2>
               <p className="text-gray-600 mb-6">
                 Start shopping to add items to your cart.

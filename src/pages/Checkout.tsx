@@ -41,7 +41,7 @@ const Checkout: React.FC = () => {
   // Fetch cart summary with error handling and timeout
   const { data: cartSummary, isLoading: cartLoading, error: cartError } = useQuery<CartSummary>({
     queryKey: queryKeys.cart.summary,
-    queryFn: CartAPI.getCartSummary,
+    queryFn: () => CartAPI.getCartSummary(),
     retry: 2, // Only retry twice
     retryDelay: 1000, // 1 second delay
     staleTime: 30 * 1000, // 30 seconds
@@ -51,7 +51,7 @@ const Checkout: React.FC = () => {
   // Validate cart with proper error handling
   const { data: validation, error: validationError } = useQuery({
     queryKey: queryKeys.cart.validation,
-    queryFn: CartAPI.validateCart,
+    queryFn: () => CartAPI.validateCart(),
     enabled: !!cartSummary?.items.length,
     retry: 1, // Only retry once for validation
     staleTime: 30 * 1000, // 30 seconds
@@ -116,41 +116,26 @@ const Checkout: React.FC = () => {
         throw new Error('Missing required checkout information');
       }
 
-      // Get user's franchise location from their profile
-      // For now, we'll create a demo franchise location if none exists
+      // Orders are placed for the franchisee's primary branch (or their only/first
+      // branch). Branch records are created by head office, never on the fly here.
       const { data: userProfile } = await supabase
         .from('user_profiles')
         .select('*')
         .eq('id', (await supabase.auth.getUser()).data.user?.id)
         .single();
 
-      // Get or create franchise location for this user
-      let { data: franchiseLocation } = await supabase
+      const { data: ownedLocations } = await supabase
         .from('franchise_locations')
-        .select('*')
+        .select('id')
         .eq('franchisee_id', userProfile?.id)
-        .single();
+        .order('created_at', { ascending: true });
+
+      const primaryLocationId = userProfile?.metadata?.primary_location_id;
+      const franchiseLocation =
+        ownedLocations?.find(loc => loc.id === primaryLocationId) ?? ownedLocations?.[0];
 
       if (!franchiseLocation) {
-        // Create a demo franchise location for this user
-        const { data: newLocation } = await supabase
-          .from('franchise_locations')
-          .insert({
-            franchise_id: 'demo-franchise-id', // This should be a real franchise ID
-            franchisee_id: userProfile?.id,
-            name: `${userProfile?.full_name || 'Demo'} Location`,
-            address: '123 Demo Street',
-            city: 'Demo City',
-            state: 'Demo State',
-            postal_code: '1234',
-            phone_number: '+63 2 1234 5678',
-            email: userProfile?.email,
-            status: 'active',
-          })
-          .select()
-          .single();
-
-        franchiseLocation = newLocation;
+        throw new Error('No branch is linked to your account yet. Please contact head office.');
       }
 
       const franchiseLocationId = franchiseLocation?.id;

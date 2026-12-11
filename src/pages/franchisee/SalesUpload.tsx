@@ -12,6 +12,8 @@ import SEO from '@/components/SEO';
 import { PageHeaderWithBack } from '@/components/navigation/BackToDashboard';
 import { useRealTimeSales } from '@/hooks/useRealTimeSales';
 import { useAuth } from '@/hooks/useAuth';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/lib/supabase';
 import {
   Upload,
   Download,
@@ -27,6 +29,29 @@ import {
 const SalesUpload = () => {
   const { user } = useAuth();
   const { salesMetrics, isLoading, uploadSales, isUploading, isRealTimeConnected } = useRealTimeSales();
+
+  // Latest submitted sales reports for this branch, with their review status
+  const locationId = user?.metadata?.primary_location_id;
+  const { data: recentReports = [] } = useQuery({
+    queryKey: ['recent-sales-reports', locationId],
+    enabled: !!locationId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('sales_records')
+        .select('id, sale_date, total_amount, customer_count, status')
+        .eq('franchise_location_id', locationId)
+        .order('sale_date', { ascending: false })
+        .limit(5);
+      if (error) throw error;
+      const label: Record<string, string> = { approved: 'Approved', pending: 'Pending', rejected: 'Rejected' };
+      return (data ?? []).map(r => ({
+        date: r.sale_date,
+        amount: `₱${Number(r.total_amount).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`,
+        transactions: r.customer_count,
+        status: label[r.status] ?? r.status,
+      }));
+    },
+  });
 
   const [salesData, setSalesData] = useState({
     sale_date: new Date().toISOString().split('T')[0],
