@@ -1,162 +1,136 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ShoppingCart as ShoppingCartIcon, Trash2 } from 'lucide-react';
+import { PageHeader, PageBody } from '@/components/app-shell/AppShell';
+import { Panel, EmptyState, ErrorState, RowsSkeleton } from '@/components/app-shell/primitives';
+import { QtyStepper } from '@/components/ordering/QtyStepper';
+import { OrderTotals, Notice } from '@/components/ordering/OrderTotals';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { CartAPI, CartSummary } from '@/api/cart';
 import { queryKeys } from '@/lib/queryClient';
-import {
-  ArrowLeft,
-  Plus,
-  Minus,
-  Trash2,
-  ShoppingCart as ShoppingCartIcon,
-  Package,
-  AlertTriangle,
-  CreditCard,
-  Bug
-} from 'lucide-react';
+import { integer, peso, plural } from '@/lib/format';
+
+/** Free shipping threshold mirrors CartAPI.getCartSummary (subtotal > ₱5,000). */
+const FREE_SHIPPING_OVER = 5000;
 
 const ShoppingCart: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [debugResults, setDebugResults] = useState<any[]>([]);
-  const [showDebugPanel, setShowDebugPanel] = useState(false);
   const [loadingTimeout, setLoadingTimeout] = useState(false);
-  const [performanceMetrics, setPerformanceMetrics] = useState<any>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
-  // Fetch cart summary with optimized configuration for performance
-  const { data: cartSummary, isLoading, refetch, error, isError, isFetching, status, fetchStatus } = useQuery<CartSummary>({
+  // Cart summary (auth handled in the API layer)
+  const { data: cartSummary, isLoading, refetch, error, isError } = useQuery<CartSummary>({
     queryKey: queryKeys.cart.summary,
     queryFn: () => CartAPI.getCartSummary(),
     retry: (failureCount, error) => {
-      // Don't retry on authentication errors
       if (error?.message?.includes('Authentication failed') || error?.message?.includes('not authenticated')) {
         return false;
       }
-      return failureCount < 1; // Reduced retries for faster feedback
+      return failureCount < 1;
     },
-    retryDelay: 300, // Even faster retry delay
-    staleTime: 30 * 1000, // Increased stale time to leverage caching
-    gcTime: 5 * 60 * 1000, // Increased garbage collection time for better caching
-    throwOnError: false, // Prevent error boundary from catching
-    // Enable immediately - authentication is handled in API layer
+    retryDelay: 300,
+    staleTime: 30 * 1000,
+    gcTime: 5 * 60 * 1000,
+    throwOnError: false,
     enabled: true,
-    // Prevent background refetching to reduce load
     refetchOnWindowFocus: false,
     refetchOnMount: true,
-    // Add network mode for better offline handling
     networkMode: 'online',
-    // Optimize for performance
     structuralSharing: true,
   });
 
-  // Validate cart with proper error handling
+  // Validate cart (min/max order quantities, availability)
   const { data: validation } = useQuery({
     queryKey: queryKeys.cart.validation,
     queryFn: () => CartAPI.validateCart(),
     enabled: !!cartSummary?.items.length,
-    retry: 1, // Only retry once for validation
-    staleTime: 30 * 1000, // 30 seconds
+    retry: 1,
+    staleTime: 30 * 1000,
     throwOnError: false,
   });
 
-  // Add timeout to prevent infinite loading
   useEffect(() => {
     if (isLoading) {
-      const timer = setTimeout(() => {
-        console.warn('Cart loading timeout - this may indicate an authentication or query issue');
-        setLoadingTimeout(true);
-      }, 5000); // 5 second timeout
-
+      const timer = setTimeout(() => setLoadingTimeout(true), 5000);
       return () => clearTimeout(timer);
-    } else {
-      setLoadingTimeout(false);
     }
+    setLoadingTimeout(false);
   }, [isLoading]);
 
+  // Keep the sidebar cart badge in step with cart changes.
+  const refreshBadges = () => queryClient.invalidateQueries({ queryKey: ['shell-badges'] });
 
-
-  // Simple debug logging
-  useEffect(() => {
-    console.log('🛒 CART - Status:', { isLoading, isError, itemCount: cartSummary?.itemCount });
-  }, [isLoading, isError, cartSummary]);
-
-  // Simplified error handling without excessive logging
-  const hasCartData = cartSummary && cartSummary.items.length > 0;
-  const isEmpty = cartSummary && cartSummary.items.length === 0;
-
-  // Update quantity mutation
   const updateQuantityMutation = useMutation({
     mutationFn: ({ cartItemId, quantity }: { cartItemId: string; quantity: number }) =>
       CartAPI.updateCartItemQuantity(cartItemId, quantity),
     onSuccess: () => {
       refetch();
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.count });
+      refreshBadges();
     },
     onError: (error: any) => {
-      console.error('Error updating quantity:', error);
-      const errorMessage = error?.message || 'Failed to update quantity';
+      const errorMessage = error?.message || '';
       toast({
-        title: "Error",
+        title: "Couldn't update the quantity",
         description: errorMessage.includes('not authenticated')
-          ? 'Please sign in to update your cart.'
-          : 'Failed to update quantity. Please try again.',
-        variant: "destructive",
+          ? 'Please sign in again to update your cart.'
+          : 'Check your connection, then try again.',
+        variant: 'destructive',
       });
     },
   });
 
-  // Remove item mutation
   const removeItemMutation = useMutation({
     mutationFn: (cartItemId: string) => CartAPI.removeFromCart(cartItemId),
     onSuccess: () => {
       refetch();
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.count });
-      toast({
-        title: "Item removed",
-        description: "Item has been removed from your cart.",
-      });
+      refreshBadges();
+      toast({ title: 'Item removed from cart' });
     },
     onError: (error: any) => {
-      console.error('Error removing item:', error);
-      const errorMessage = error?.message || 'Failed to remove item';
+      const errorMessage = error?.message || '';
       toast({
-        title: "Error",
+        title: "Couldn't remove the item",
         description: errorMessage.includes('not authenticated')
-          ? 'Please sign in to modify your cart.'
-          : 'Failed to remove item. Please try again.',
-        variant: "destructive",
+          ? 'Please sign in again to change your cart.'
+          : 'Check your connection, then try again.',
+        variant: 'destructive',
       });
     },
   });
 
-  // Clear cart mutation
   const clearCartMutation = useMutation({
     mutationFn: () => CartAPI.clearCart(),
     onSuccess: () => {
       refetch();
       queryClient.invalidateQueries({ queryKey: queryKeys.cart.count });
-      toast({
-        title: "Cart cleared",
-        description: "All items have been removed from your cart.",
-      });
+      refreshBadges();
+      toast({ title: 'Cart cleared' });
     },
     onError: (error: any) => {
-      console.error('Error clearing cart:', error);
-      const errorMessage = error?.message || 'Failed to clear cart';
+      const errorMessage = error?.message || '';
       toast({
-        title: "Error",
+        title: "Couldn't clear the cart",
         description: errorMessage.includes('not authenticated')
-          ? 'Please sign in to modify your cart.'
-          : 'Failed to clear cart. Please try again.',
-        variant: "destructive",
+          ? 'Please sign in again to change your cart.'
+          : 'Check your connection, then try again.',
+        variant: 'destructive',
       });
     },
   });
@@ -169,363 +143,216 @@ const ShoppingCart: React.FC = () => {
     removeItemMutation.mutate(cartItemId);
   };
 
-  const handleClearCart = () => {
-    if (window.confirm('Are you sure you want to clear your cart?')) {
-      clearCartMutation.mutate();
-    }
-  };
-
   const handleCheckout = () => {
     if (!validation?.isValid) {
       toast({
-        title: "Cannot proceed to checkout",
-        description: "Please fix the issues in your cart first.",
-        variant: "destructive",
+        title: 'Please review your cart first',
+        description: 'Some items need a quantity change before checkout.',
+        variant: 'destructive',
       });
       return;
     }
-
     navigate('/checkout');
   };
 
-  // Handle loading and error states with timeout
-  if (isLoading && !loadingTimeout) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <ShoppingCartIcon className="w-12 h-12 text-gray-400 mx-auto mb-4 animate-pulse" />
-          <p>Loading your cart...</p>
-          <p className="text-sm text-gray-500 mt-2">This should only take a moment</p>
-        </div>
-      </div>
-    );
-  }
+  const hasItems = !!cartSummary && cartSummary.items.length > 0;
+  const isAuthError = !!error?.message?.includes('not authenticated');
 
-  // Handle loading timeout
-  if (loadingTimeout && isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center max-w-md mx-auto p-6">
-          <ShoppingCartIcon className="w-12 h-12 text-yellow-400 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">
-            Cart Loading Timeout
-          </h2>
-          <p className="text-gray-600 mb-4">
-            Your cart is taking longer than expected to load. This might be a temporary issue.
-          </p>
-          <div className="space-x-2">
-            <Button onClick={() => refetch()}>
-              Try Again
+  const header = (
+    <PageHeader
+      title="Cart"
+      description="Review quantities before checkout. Orders are reviewed by head office before they are prepared."
+      actions={
+        hasItems ? (
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setConfirmClear(true)} disabled={clearCartMutation.isPending}>
+              {clearCartMutation.isPending ? 'Clearing…' : 'Clear cart'}
             </Button>
-            <Button variant="outline" onClick={() => navigate('/product-catalog')}>
-              Browse Products
+            <Button asChild variant="outline" size="sm">
+              <Link to="/product-catalog">Continue shopping</Link>
             </Button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+          </>
+        ) : undefined
+      }
+    />
+  );
 
-  // Handle cart loading errors
-  if (isError || error) {
-    const errorMessage = error?.message || 'Unknown error occurred';
-    const isAuthError = errorMessage.includes('not authenticated');
-
+  if (isError || error || (loadingTimeout && isLoading)) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center max-w-md mx-auto p-6">
-          <ShoppingCartIcon className="w-12 h-12 text-red-400 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">
-            {isAuthError ? 'Authentication Required' : 'Cart Loading Error'}
-          </h2>
-          <p className="text-gray-600 mb-4">
-            {isAuthError
-              ? 'Please sign in to view your cart.'
-              : 'We\'re having trouble loading your cart. Please try again.'
-            }
-          </p>
-          <div className="space-x-2">
+      <>
+        {header}
+        <PageBody>
+          <div className="rounded-lg border bg-card shadow-xs">
             {isAuthError ? (
-              <Button onClick={() => navigate('/login')}>
-                Sign In
-              </Button>
+              <EmptyState
+                title="Your session has ended"
+                description="Please sign in again to see your cart."
+                action={{ label: 'Sign in', href: '/login' }}
+              />
             ) : (
-              <Button onClick={() => refetch()}>
-                Try Again
-              </Button>
+              <ErrorState title="We couldn't load your cart." onRetry={() => refetch()} />
             )}
-            <Button variant="outline" onClick={() => navigate('/product-catalog')}>
-              Continue Shopping
-            </Button>
           </div>
-          {process.env.NODE_ENV === 'development' && (
-            <details className="mt-4 text-left">
-              <summary className="text-sm text-gray-500 cursor-pointer">Error Details</summary>
-              <pre className="text-xs text-red-600 mt-2 p-2 bg-red-50 rounded overflow-auto">
-                {errorMessage}
-              </pre>
-            </details>
-          )}
-        </div>
-      </div>
+        </PageBody>
+      </>
     );
   }
 
-  console.log('🛒 CART DISPLAY - Checking cart summary:', {
-    cartSummary,
-    hasItems: cartSummary?.items?.length > 0,
-    itemCount: cartSummary?.itemCount
-  });
-
-  if (!cartSummary || cartSummary.items.length === 0) {
+  if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="bg-white border-b">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center h-16">
-              <Link to="/product-catalog">
-                <Button variant="ghost" size="sm">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to Catalog
-                </Button>
-              </Link>
-              <h1 className="text-xl font-semibold ml-4">Shopping Cart</h1>
-            </div>
+      <>
+        {header}
+        <PageBody>
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Panel title="Items" className="lg:col-span-2">
+              <RowsSkeleton rows={4} />
+            </Panel>
+            <Panel title="Order summary">
+              <RowsSkeleton rows={4} />
+            </Panel>
           </div>
-        </div>
-
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <Card>
-            <CardContent className="p-12 text-center">
-              <ShoppingCartIcon className="w-16 h-16 text-gray-400 mx-auto mb-6" />
-              <h2 className="text-2xl font-semibold mb-4">Your cart is empty</h2>
-              <p className="text-gray-600 mb-6">
-                Start shopping to add items to your cart.
-              </p>
-              <Link to="/product-catalog">
-                <Button>
-                  <Package className="w-4 h-4 mr-2" />
-                  Browse Products
-                </Button>
-              </Link>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+        </PageBody>
+      </>
     );
   }
+
+  if (!hasItems) {
+    return (
+      <>
+        {header}
+        <PageBody>
+          <div className="rounded-lg border bg-card shadow-xs">
+            <EmptyState
+              icon={ShoppingCartIcon}
+              title="Your cart is empty"
+              description="Add supplies from the product catalog, then come back here to check out."
+              action={{ label: 'Browse product catalog', href: '/product-catalog' }}
+            />
+          </div>
+        </PageBody>
+      </>
+    );
+  }
+
+  const busy = updateQuantityMutation.isPending || removeItemMutation.isPending;
+  const toFreeShipping = FREE_SHIPPING_OVER - cartSummary.subtotal;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center">
-              <Link to="/product-catalog">
-                <Button variant="ghost" size="sm">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to Catalog
-                </Button>
-              </Link>
-              <h1 className="text-xl font-semibold ml-4">Shopping Cart</h1>
-            </div>
+    <>
+      {header}
+      <PageBody>
+        {validation && !validation.isValid && (
+          <Notice tone="warning" title="A few items need attention before checkout" items={validation.errors} />
+        )}
+        {validation && validation.warnings.length > 0 && <Notice items={validation.warnings} />}
 
-            <Button
-              variant="outline"
-              onClick={handleClearCart}
-              disabled={clearCartMutation.isPending}
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Clear Cart
-            </Button>
-          </div>
-        </div>
-      </div>
-
-
-
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Cart Items */}
-          <div className="lg:col-span-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  Cart Items ({cartSummary.itemCount} {cartSummary.itemCount === 1 ? 'item' : 'items'})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {/* Validation Errors */}
-                {validation && !validation.isValid && (
-                  <Alert variant="destructive">
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertDescription>
-                      <div className="space-y-1">
-                        {validation.errors.map((error, index) => (
-                          <div key={index}>{error}</div>
-                        ))}
-                      </div>
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {/* Validation Warnings */}
-                {validation && validation.warnings.length > 0 && (
-                  <Alert>
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertDescription>
-                      <div className="space-y-1">
-                        {validation.warnings.map((warning, index) => (
-                          <div key={index}>{warning}</div>
-                        ))}
-                      </div>
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {cartSummary.items.map((item) => (
-                  <div key={item.id} className="flex items-center space-x-4 p-4 border rounded-lg">
-                    <div className="w-16 h-16 bg-gray-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                      {item.products.images && item.products.images.length > 0 ? (
-                        <img 
-                          src={item.products.images[0]} 
-                          alt={item.products.name}
-                          className="w-full h-full object-cover rounded-lg"
-                        />
-                      ) : (
-                        <Package className="w-8 h-8 text-gray-400" />
-                      )}
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold truncate">{item.products.name}</h3>
-                      <p className="text-sm text-gray-600">{item.products.sku}</p>
-                      <div className="flex items-center space-x-2 mt-1">
-                        <Badge variant="secondary">{item.products.unit_of_measure}</Badge>
-                        <span className="text-sm text-gray-500">
-                          Min: {item.products.minimum_order_qty}
-                        </span>
-                        {item.products.maximum_order_qty && (
-                          <span className="text-sm text-gray-500">
-                            Max: {item.products.maximum_order_qty}
+        <div className="grid items-start gap-6 lg:grid-cols-3">
+          <Panel
+            title="Items"
+            description={plural(cartSummary.items.length, 'product') + ' · ' + plural(cartSummary.itemCount, 'unit')}
+            className="lg:col-span-2"
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Product</TableHead>
+                  <TableHead className="hidden text-right sm:table-cell">Unit price (₱)</TableHead>
+                  <TableHead className="text-right">Quantity</TableHead>
+                  <TableHead className="text-right">Line total (₱)</TableHead>
+                  <TableHead className="w-[1%]">
+                    <span className="sr-only">Remove</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cartSummary.items.map((item) => {
+                  const p = item.products;
+                  const belowMin = p.minimum_order_qty && item.quantity < p.minimum_order_qty;
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell className="max-w-[280px]">
+                        <p className="truncate font-medium">{p.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-mono">{p.sku}</span>
+                          <span className={belowMin ? 'text-warning' : undefined}>
+                            {' · '}Min. {integer(p.minimum_order_qty)}
+                            {p.maximum_order_qty ? `, max. ${integer(p.maximum_order_qty)}` : ''} {p.unit_of_measure}
                           </span>
-                        )}
-                      </div>
-                    </div>
+                        </p>
+                      </TableCell>
+                      <TableCell className="num hidden whitespace-nowrap text-right sm:table-cell">
+                        {peso(p.price)}
+                        <span className="text-muted-foreground"> / {p.unit_of_measure}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <QtyStepper
+                          label={`quantity of ${p.name}`}
+                          value={item.quantity}
+                          min={1}
+                          max={p.maximum_order_qty}
+                          disabled={busy}
+                          onChange={(n) => handleUpdateQuantity(item.id, n)}
+                        />
+                      </TableCell>
+                      <TableCell className="num whitespace-nowrap text-right font-medium">{peso(item.quantity * p.price)}</TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => handleRemoveItem(item.id)}
+                          disabled={busy}
+                          aria-label={`Remove ${p.name}`}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </Panel>
 
-                    <div className="flex items-center space-x-3">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
-                        disabled={updateQuantityMutation.isPending}
-                      >
-                        <Minus className="w-4 h-4" />
-                      </Button>
-                      
-                      <span className="w-12 text-center font-semibold">
-                        {item.quantity}
-                      </span>
-                      
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
-                        disabled={updateQuantityMutation.isPending}
-                      >
-                        <Plus className="w-4 h-4" />
-                      </Button>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="font-semibold">
-                        ₱{(item.quantity * item.products.price).toLocaleString()}
-                      </p>
-                      <p className="text-sm text-gray-600">
-                        ₱{item.products.price.toLocaleString()} each
-                      </p>
-                    </div>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveItem(item.id)}
-                      disabled={removeItemMutation.isPending}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Order Summary */}
-          <div>
-            <Card>
-              <CardHeader>
-                <CardTitle>Order Summary</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex justify-between">
-                  <span>Subtotal</span>
-                  <span>₱{cartSummary.subtotal.toLocaleString()}</span>
-                </div>
-                
-                <div className="flex justify-between">
-                  <span>Tax (12%)</span>
-                  <span>₱{cartSummary.taxAmount.toLocaleString()}</span>
-                </div>
-                
-                <div className="flex justify-between">
-                  <span>Shipping</span>
-                  <span>
-                    {cartSummary.shippingCost === 0 ? (
-                      <Badge variant="secondary">FREE</Badge>
-                    ) : (
-                      `₱${cartSummary.shippingCost.toLocaleString()}`
-                    )}
-                  </span>
-                </div>
-                
-                <Separator />
-                
-                <div className="flex justify-between text-lg font-semibold">
-                  <span>Total</span>
-                  <span>₱{cartSummary.total.toLocaleString()}</span>
-                </div>
-
-                {cartSummary.subtotal < 5000 && (
-                  <Alert>
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertDescription>
-                      Add ₱{(5000 - cartSummary.subtotal).toLocaleString()} more for free shipping!
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                <Button 
-                  className="w-full" 
-                  onClick={handleCheckout}
-                  disabled={!validation?.isValid}
-                >
-                  <CreditCard className="w-4 h-4 mr-2" />
-                  Proceed to Checkout
-                </Button>
-
-                <Link to="/product-catalog">
-                  <Button variant="outline" className="w-full">
-                    Continue Shopping
-                  </Button>
-                </Link>
-              </CardContent>
-            </Card>
-          </div>
+          <Panel title="Order summary" className="lg:sticky lg:top-20">
+            <div className="space-y-4 p-4">
+              <OrderTotals
+                subtotal={cartSummary.subtotal}
+                shipping={cartSummary.shippingCost}
+                vat={cartSummary.taxAmount}
+                total={cartSummary.total}
+              />
+              {toFreeShipping > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Shipping is free on orders over {peso(FREE_SHIPPING_OVER)}. Add <span className="num">{peso(toFreeShipping)}</span> more to qualify.
+                </p>
+              )}
+              <Button className="w-full" onClick={handleCheckout} disabled={!validation?.isValid}>
+                Proceed to checkout
+              </Button>
+              {validation && !validation.isValid && (
+                <p className="text-xs text-muted-foreground">Adjust the items noted above to continue.</p>
+              )}
+            </div>
+          </Panel>
         </div>
-      </div>
-    </div>
+      </PageBody>
+
+      <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear your cart?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes all {plural(cartSummary.items.length, 'product')} from your cart. Nothing has been ordered yet.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep items</AlertDialogCancel>
+            <AlertDialogAction onClick={() => clearCartMutation.mutate()}>Clear cart</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };
 

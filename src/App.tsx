@@ -242,7 +242,7 @@ const App = () => (
 
                         {/* Order Management Routes */}
                         <Route path="/product-catalog" element={
-                          <RequireAuth role="franchisee">
+                          <RequireAuth>
                             <ProductCatalog />
                           </RequireAuth>
                         } />

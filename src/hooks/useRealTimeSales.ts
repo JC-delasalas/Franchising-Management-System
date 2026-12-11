@@ -191,7 +191,10 @@ export const useRealTimeSales = (locationId?: string) => {
           franchise_location_id: salesData.location_id || effectiveLocationId,
           sale_date: salesData.sale_date,
           total_amount: salesData.total_amount,
-          items_sold: salesData.items_sold,
+          // sales_records.items_sold is an integer count; the form may send line items.
+          items_sold: Array.isArray(salesData.items_sold)
+            ? salesData.items_sold.reduce((n, i) => n + (Number(i.quantity) || 0), 0) || null
+            : (salesData.items_sold as unknown as number | null) ?? null,
           payment_method: salesData.payment_method,
           customer_count: salesData.customer_count,
           notes: salesData.notes,
@@ -203,8 +206,9 @@ export const useRealTimeSales = (locationId?: string) => {
       if (error) throw error;
 
       // Update inventory levels for sold items
-      if (salesData.items_sold && salesData.items_sold.length > 0) {
-        const inventoryUpdates = salesData.items_sold.map(item => ({
+      const soldLines = (Array.isArray(salesData.items_sold) ? salesData.items_sold : []).filter((i) => !!i.product_id);
+      if (soldLines.length > 0) {
+        const inventoryUpdates = soldLines.map(item => ({
           product_id: item.product_id,
           location_id: effectiveLocationId,
           quantity_change: -item.quantity,
@@ -221,8 +225,8 @@ export const useRealTimeSales = (locationId?: string) => {
     },
     onSuccess: (data) => {
       toast({
-        title: "Sales Uploaded",
-        description: `Sale of ₱${data.total_amount.toLocaleString()} recorded successfully`,
+        title: "Sales report submitted",
+        description: `₱${Number(data.total_amount).toLocaleString('en-PH', { minimumFractionDigits: 2 })} sent to head office for review.`,
       });
       
       // Invalidate related queries to trigger dashboard updates
@@ -235,8 +239,8 @@ export const useRealTimeSales = (locationId?: string) => {
     },
     onError: (error: any) => {
       toast({
-        title: "Upload Failed",
-        description: error.message || "Failed to upload sales data",
+        title: "Couldn't submit the report",
+        description: error.message || "Please check the details and try again. Nothing was saved.",
         variant: "destructive",
       });
     }
