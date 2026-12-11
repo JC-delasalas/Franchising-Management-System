@@ -1,3 +1,4 @@
+import { useInAppShell } from '@/components/app-shell/AppShell';
 
 import React, { useState, useCallback, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -8,6 +9,8 @@ import { MobileMenu } from '@/components/navigation/MobileMenu';
 import { useNavigationData } from '@/components/navigation/useNavigationData';
 
 const Navigation = React.memo(() => {
+  // Inside the app shell the shell owns navigation.
+  const inShell = useInAppShell();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const { navigationLinks } = useNavigationData();
@@ -19,6 +22,8 @@ const Navigation = React.memo(() => {
   }, [location.pathname]);
 
   const memoizedNavigationLinks = useMemo(() => navigationLinks, [navigationLinks]);
+
+  if (inShell) return null;
 
   return (
     <nav className="bg-white shadow-sm border-b sticky top-0 z-40" role="navigation" aria-label="Main navigation">

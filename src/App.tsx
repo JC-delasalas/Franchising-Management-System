@@ -102,6 +102,7 @@ const CartTest = React.lazy(() => import("./components/testing/CartTest"));
 const CartLoadingDebugger = React.lazy(() => import("./components/testing/CartLoadingDebugger"));
 
 // 404 page
+const AppShell = React.lazy(() => import("./components/app-shell/AppShell"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
 
 // Using optimized query client from lib/queryClient.ts
@@ -181,6 +182,8 @@ const App = () => (
                           </GuestOnly>
                         } />
                         
+                        {/* Authenticated app: one shell, grouped role-aware navigation */}
+                        <Route element={<RequireAuth><AppShell /></RequireAuth>}>
                         {/* Protected Franchisor Routes */}
                         <Route path="/franchisor-dashboard" element={
                           <RequireAuth role="franchisor">
@@ -353,6 +356,8 @@ const App = () => (
                           </SupplierRouteGuard>
                         } />
 
+                        </Route>
+
                         {/* Testing Routes - Available to all authenticated users */}
                         <Route path="/test/supplier-access" element={
                           <RequireAuth>
@@ -421,6 +426,8 @@ const App = () => (
                           </RequireAuth>
                         } />
 
+                        {/* Authenticated app: one shell, grouped role-aware navigation */}
+                        <Route element={<RequireAuth><AppShell /></RequireAuth>}>
                         {/* Protected IAM Routes (requires special permissions) */}
                         <Route path="/iam-management" element={
                           <RequireAuth>
@@ -434,6 +441,8 @@ const App = () => (
                             <UserProfile />
                           </RequireAuth>
                         } />
+
+                        </Route>
 
                         {/* Catch-all route - MUST be last */}
                         <Route path="*" element={<NotFound />} />

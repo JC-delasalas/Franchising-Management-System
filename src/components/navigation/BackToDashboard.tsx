@@ -1,3 +1,4 @@
+import { useInAppShell } from '@/components/app-shell/AppShell';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -26,6 +27,8 @@ export const BackToDashboard: React.FC<BackToDashboardProps> = ({
 }) => {
   const navigate = useNavigate();
   const { role } = useAuth();
+  // Shell breadcrumbs + sidebar replace this button.
+  const inShell = useInAppShell();
 
   const getDashboardRoute = () => {
     return role === 'franchisor' ? '/franchisor-dashboard' : '/franchisee-dashboard';
@@ -34,6 +37,8 @@ export const BackToDashboard: React.FC<BackToDashboardProps> = ({
   const handleClick = () => {
     navigate(getDashboardRoute());
   };
+
+  if (inShell) return null;
 
   const buttonText = customText || 'Back to Dashboard';
 
@@ -111,19 +116,19 @@ export const PageHeaderWithBack: React.FC<PageHeaderWithBackProps> = ({
   className
 }) => {
   return (
-    <div className={cn('mb-8', className)}>
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-4">
+    <div className={cn('mb-6', className)}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex min-w-0 items-center gap-4">
           <BackToDashboard />
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">{title}</h1>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold leading-tight text-foreground sm:text-[22px]">{title}</h1>
             {subtitle && (
-              <p className="text-gray-600 mt-1">{subtitle}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
             )}
           </div>
         </div>
         {children && (
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             {children}
           </div>
         )}
