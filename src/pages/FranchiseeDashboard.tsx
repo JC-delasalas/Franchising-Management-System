@@ -159,7 +159,7 @@ const FranchiseeDashboard: React.FC = () => {
           <>
             {branches.length > 1 && (
               <Select value={branchId} onValueChange={(v) => setParams({ branch: v }, { replace: true })}>
-                <SelectTrigger className="h-9 w-[240px]" aria-label="Branch">
+                <SelectTrigger className="h-9 w-full sm:w-[300px]" aria-label="Branch">
                   <SelectValue placeholder="Select branch" />
                 </SelectTrigger>
                 <SelectContent>

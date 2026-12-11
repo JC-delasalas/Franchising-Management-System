@@ -4,24 +4,13 @@ import { FormData } from '@/pages/Apply';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { CheckCircle, User, Briefcase, MapPin } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { FranchiseAPI } from '@/api/franchises';
+import { peso } from '@/lib/format';
 
 interface ReviewSubmitStepProps {
   formData: FormData;
 }
-
-const brands = [
-  { id: 'siomai-shop', name: 'Siomai Shop' },
-  { id: 'lemon-juice-stand', name: 'Lemon Juice Stand' },
-  { id: 'coffee-shop', name: 'Coffee Shop' },
-  { id: 'burger-fries', name: 'Burger & Fries' }
-];
-
-const packages = {
-  A: { name: 'Entry Level', price: '₱50,000', description: 'Food Cart Setup' },
-  B: { name: 'Mid Tier', price: '₱120,000', description: 'Kiosk Setup' },
-  C: { name: 'Advanced', price: '₱250,000', description: 'Food Stall Setup' },
-  D: { name: 'Investor Tier', price: '₱500,000+', description: 'Mini Branch Setup' }
-};
 
 const experienceLabels = {
   'none': 'No previous business experience',
@@ -45,8 +34,17 @@ const timeframeLabels = {
 };
 
 const ReviewSubmitStep: React.FC<ReviewSubmitStepProps> = ({ formData }) => {
-  const selectedBrand = brands.find(b => b.id === formData.selectedBrand);
-  const selectedPackage = formData.selectedPackage && packages[formData.selectedPackage as keyof typeof packages];
+  // Same queries (and cache keys) as FranchiseSelectionStep, so this reads the brand the applicant actually picked.
+  const { data: franchises } = useQuery({ queryKey: ['franchises'], queryFn: FranchiseAPI.getAllFranchises, staleTime: 10 * 60 * 1000 });
+  const { data: packageList } = useQuery({
+    queryKey: ['franchise-packages', formData.selectedBrand || null],
+    queryFn: () => FranchiseAPI.getFranchisePackages(formData.selectedBrand),
+    enabled: !!formData.selectedBrand,
+    staleTime: 10 * 60 * 1000,
+  });
+  const selectedBrand = franchises?.find(f => f.id === formData.selectedBrand);
+  const pkg = packageList?.find(p => p.id === formData.selectedPackage);
+  const selectedPackage = pkg && { name: pkg.name, price: peso(pkg.initial_fee), description: pkg.description };
 
   return (
     <div className="space-y-6">

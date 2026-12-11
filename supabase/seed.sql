@@ -1,6 +1,7 @@
 -- =============================================================================
 -- Local demo data. Runs automatically on `supabase db reset` / first `supabase start`.
--- All brands, people and numbers are fictional.
+-- Showcase: the Pidol's family of brands (Pidol's Bakeshop, Krispy Papi). Brand names are used for a
+-- demo only; every branch, person, price and figure below is sample data, not the brands' real business.
 --
 -- Demo logins (password for all: Demo123!)
 --   franchisor@demo.com  head office (franchisor)  -> /franchisor-dashboard
@@ -44,9 +45,9 @@ from ins;
 -- Organization & roles
 -- -----------------------------------------------------------------------------
 insert into public.organizations (id, name, description, contact_email, contact_phone, type, address) values
-  ('22222222-0000-0000-0000-000000000001', 'Kusina Ventures Inc.', 'Demo franchisor operating three food brands',
-   'hq@kusina.demo', '+63 2 8000 1234', 'franchisor',
-   '{"street":"123 Demo Ave","city":"Makati City","province":"Metro Manila","postal_code":"1226"}');
+  ('22222222-0000-0000-0000-000000000001', 'Pidol''s Family Franchising (demo)', 'Demo head office for the Pidol''s family of brands',
+   'hq@pidols.demo', '+63 2 8000 1234', 'franchisor',
+   '{"street":"123 Demo Ave","city":"Quezon City","province":"Metro Manila","postal_code":"1100"}');
 
 update public.user_profiles set role = 'franchisor', organization_id = '22222222-0000-0000-0000-000000000001', phone = '+63 917 000 0001'
  where id = '11111111-1111-1111-1111-000000000001';
@@ -68,25 +69,21 @@ insert into public.franchises (id, organization_id, owner_id, name, brand, brand
                                investment_range_min, investment_range_max, franchise_fee, royalty_rate, marketing_fee_rate,
                                support_provided, requirements, contact_email, featured, status) values
   ('33333333-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000001',
-   'Siomai Hub', 'Siomai Hub', 'Siomai Hub', 'siomai-hub', 'Steamed siomai and rice meals kiosk concept', 'Food Kiosk',
-   250000, 600000, 150000, 5.00, 2.00, '{Training,"Site selection","Marketing kit"}', '{"Min. 6 sqm kiosk space","Mall or transport hub"}',
-   'franchise@siomaihub.demo', true, 'active'),
+   'Pidol''s Bakeshop', 'Pidol''s Bakeshop', 'Pidol''s Bakeshop', 'pidols-bakeshop', 'Neighbourhood bakeshop: pandesal, Spanish bread, double cheese bread', 'Bakery',
+   300000, 900000, 150000, 5.00, 2.00, '{Training,"Baker certification","Site selection","Marketing kit"}', '{"Min. 15 sqm with oven area","Residential or school-zone foot traffic"}',
+   'franchise@pidols.demo', true, 'active'),
   ('33333333-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000001',
-   'Kape Kanto', 'Kape Kanto', 'Kape Kanto', 'kape-kanto', 'Neighborhood coffee bar with local beans', 'Coffee Shop',
-   800000, 2000000, 350000, 6.00, 2.00, '{Training,"Barista certification","Opening support"}', '{"Min. 30 sqm","Ground floor frontage"}',
-   'franchise@kapekanto.demo', true, 'active'),
-  ('33333333-0000-0000-0000-000000000003', '22222222-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000001',
-   'Lugaw Express', 'Lugaw Express', 'Lugaw Express', 'lugaw-express', 'Affordable lugaw and goto counter', 'Quick Service',
-   150000, 400000, 100000, 4.00, 1.50, '{Training,"Supply chain"}', '{"Min. 10 sqm"}',
-   'franchise@lugawexpress.demo', false, 'active');
+   'Krispy Papi', 'Krispy Papi', 'Krispy Papi', 'krispy-papi', 'Everyday Filipino food: sisig, bagnet, rice and soup, halo-halo', 'Filipino Food',
+   600000, 1800000, 300000, 6.00, 2.00, '{Training,"Kitchen setup","Opening support"}', '{"Min. 30 sqm","Ground floor frontage"}',
+   'franchise@krispypapi.demo', true, 'active');
 
 insert into public.franchise_packages (id, franchise_id, name, package_type, description, initial_fee, monthly_royalty_rate,
                                        marketing_fee_rate, max_locations, support_level, training_hours,
                                        equipment_included, marketing_materials_included, sort_order) values
-  ('44444444-0000-0000-0000-000000000001', '33333333-0000-0000-0000-000000000001', 'Kiosk Starter', 'starter', 'Single kiosk, basic equipment', 250000, 5, 2, 1, 'standard', 24, true, true, 1),
-  ('44444444-0000-0000-0000-000000000002', '33333333-0000-0000-0000-000000000001', 'Food Cart Plus', 'standard', 'Cart + steamer set + signage', 400000, 5, 2, 2, 'standard', 32, true, true, 2),
-  ('44444444-0000-0000-0000-000000000003', '33333333-0000-0000-0000-000000000002', 'Coffee Bar', 'standard', 'Full coffee bar build-out', 1200000, 6, 2, 1, 'premium', 60, true, true, 1),
-  ('44444444-0000-0000-0000-000000000004', '33333333-0000-0000-0000-000000000003', 'Counter', 'starter', 'Counter-service setup', 250000, 4, 1.5, 1, 'standard', 16, true, false, 1);
+  ('44444444-0000-0000-0000-000000000001', '33333333-0000-0000-0000-000000000001', 'Bakeshop Kiosk', 'starter', 'Display kiosk supplied by a partner bakeshop', 300000, 5, 2, 1, 'standard', 24, true, true, 1),
+  ('44444444-0000-0000-0000-000000000002', '33333333-0000-0000-0000-000000000001', 'Full Bakeshop', 'standard', 'Bakeshop with oven, proofer and display', 750000, 5, 2, 2, 'standard', 48, true, true, 2),
+  ('44444444-0000-0000-0000-000000000003', '33333333-0000-0000-0000-000000000002', 'Dine-in Restaurant', 'standard', 'Full kitchen and 30-seat dining area', 1500000, 6, 2, 1, 'premium', 60, true, true, 1),
+  ('44444444-0000-0000-0000-000000000004', '33333333-0000-0000-0000-000000000002', 'Express Counter', 'starter', 'Counter-service setup, rice meals and halo-halo', 600000, 6, 2, 1, 'standard', 24, true, false, 2);
 
 -- -----------------------------------------------------------------------------
 -- Branches. Maria owns two; dashboards read metadata.primary_location_id.
@@ -94,20 +91,20 @@ insert into public.franchise_packages (id, franchise_id, name, package_type, des
 insert into public.franchise_locations (id, franchise_id, franchisee_id, name, location_code, address, city, state, postal_code,
                                         phone, email, status, opening_date, monthly_revenue, shipping_zone, square_footage) values
   ('55555555-0000-0000-0000-000000000001', '33333333-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003',
-   'Siomai Hub - Makati Ayala', 'SH-MKT-01', 'Ground Floor, Demo Mall, Ayala Ave', 'Makati City', 'Metro Manila', '1226',
-   '+63 2 8000 1001', 'makati@siomaihub.demo', 'open', current_date - 400, 185000, 'NCR', 8),
+   'Pidol''s Bakeshop - Dasmariñas', 'PB-DAS-01', 'Aguinaldo Hwy, Salitran', 'Dasmariñas City', 'Cavite', '4114',
+   '+63 46 800 1001', 'dasmarinas@pidols.demo', 'open', current_date - 400, 185000, 'CAL', 20),
   ('55555555-0000-0000-0000-000000000002', '33333333-0000-0000-0000-000000000002', '11111111-1111-1111-1111-000000000003',
-   'Kape Kanto - BGC High Street', 'KK-BGC-01', '5th Ave cor. 28th St', 'Taguig City', 'Metro Manila', '1634',
-   '+63 2 8000 1002', 'bgc@kapekanto.demo', 'open', current_date - 250, 420000, 'NCR', 45),
+   'Krispy Papi - Silang', 'KP-SIL-01', 'Aguinaldo Hwy, Biga', 'Silang', 'Cavite', '4118',
+   '+63 46 800 1002', 'silang@krispypapi.demo', 'open', current_date - 250, 420000, 'CAL', 45),
   ('55555555-0000-0000-0000-000000000003', '33333333-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000004',
-   'Siomai Hub - Cebu IT Park', 'SH-CEB-01', 'IT Park, Lahug', 'Cebu City', 'Cebu', '6000',
-   '+63 32 800 1003', 'cebu@siomaihub.demo', 'open', current_date - 300, 160000, 'VIS', 8),
-  ('55555555-0000-0000-0000-000000000004', '33333333-0000-0000-0000-000000000003', '11111111-1111-1111-1111-000000000005',
-   'Lugaw Express - Quezon City', 'LE-QC-01', 'Tomas Morato Ave', 'Quezon City', 'Metro Manila', '1103',
-   '+63 2 8000 1004', 'qc@lugawexpress.demo', 'open', current_date - 180, 120000, 'NCR', 15),
+   'Pidol''s Bakeshop - Angeles', 'PB-ANG-01', 'MacArthur Hwy, Balibago', 'Angeles City', 'Pampanga', '2009',
+   '+63 45 800 1003', 'angeles@pidols.demo', 'open', current_date - 300, 160000, 'NLZ', 18),
+  ('55555555-0000-0000-0000-000000000004', '33333333-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000005',
+   'Pidol''s Bakeshop - Sto. Tomas', 'PB-STT-01', 'Maharlika Hwy, Poblacion', 'Santo Tomas', 'Batangas', '4234',
+   '+63 43 800 1004', 'stotomas@pidols.demo', 'open', current_date - 180, 120000, 'CAL', 15),
   ('55555555-0000-0000-0000-000000000005', '33333333-0000-0000-0000-000000000002', '11111111-1111-1111-1111-000000000005',
-   'Kape Kanto - Davao Lanang', 'KK-DVO-01', 'Lanang Business Park', 'Davao City', 'Davao del Sur', '8000',
-   '+63 82 800 1005', 'davao@kapekanto.demo', 'construction', null, 0, 'MIN', 40);
+   'Krispy Papi - Lipa', 'KP-LIP-01', 'J.P. Laurel Hwy, Marawoy', 'Lipa City', 'Batangas', '4217',
+   '+63 43 800 1005', 'lipa@krispypapi.demo', 'construction', null, 0, 'CAL', 40);
 
 update public.user_profiles set metadata = jsonb_build_object('primary_location_id', '55555555-0000-0000-0000-000000000001')
  where id = '11111111-1111-1111-1111-000000000003';
@@ -120,9 +117,9 @@ update public.user_profiles set metadata = jsonb_build_object('primary_location_
 -- Product catalog (head-office controlled prices)
 -- -----------------------------------------------------------------------------
 insert into public.product_categories (name, description, sort_order) values
-  ('Frozen Goods', 'Frozen dumplings, meats and doughs', 1),
-  ('Dry Goods', 'Rice, sauces, condiments', 2),
-  ('Beverages', 'Coffee beans, syrups, milk', 3),
+  ('Baking Supplies', 'Flour, premixes and fillings', 1),
+  ('Frozen Goods', 'Frozen meats', 2),
+  ('Dry Goods', 'Rice, sauces, soup bases, dessert mixes', 3),
   ('Packaging', 'Cups, boxes, bags', 4),
   ('Equipment', 'Small equipment and spare parts', 5),
   ('Marketing', 'Signage and printed materials', 6);
@@ -132,22 +129,22 @@ insert into public.products (id, name, description, sku, category, subcategory, 
 select ('66666666-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, name, descr, sku, cat, sub, brand, price, cost, uom,
        minq, maxq, reorder, featured, array['/placeholder.svg']
 from (values
-  (1,  'Pork Siomai (50 pcs)',        'Frozen pork siomai, 50 pcs per pack',      'SH-FRZ-001', 'Frozen Goods', 'Dumplings', 'Siomai Hub', 450.00, 300.00, 'pack', 5, 200, 20, true),
-  (2,  'Shark''s Fin Siomai (50 pcs)', 'Frozen shark''s fin style siomai',          'SH-FRZ-002', 'Frozen Goods', 'Dumplings', 'Siomai Hub', 480.00, 320.00, 'pack', 5, 200, 20, true),
-  (3,  'Japanese Siomai (50 pcs)',    'Frozen Japanese-style siomai',             'SH-FRZ-003', 'Frozen Goods', 'Dumplings', 'Siomai Hub', 520.00, 350.00, 'pack', 5, 200, 15, false),
-  (4,  'Chili Garlic Oil (1L)',       'House chili garlic sauce',                 'SH-DRY-001', 'Dry Goods',    'Sauces',    'Siomai Hub', 280.00, 160.00, 'bottle', 2, 50, 10, false),
-  (5,  'Soy-Calamansi Dip (1L)',      'Ready-to-serve dipping sauce',             'SH-DRY-002', 'Dry Goods',    'Sauces',    'Siomai Hub', 190.00, 100.00, 'bottle', 2, 50, 10, false),
-  (6,  'Premium Rice (25 kg)',        'Well-milled rice, 25 kg sack',             'GEN-DRY-001','Dry Goods',    'Rice',      'Kusina Supply', 1450.00, 1200.00, 'sack', 1, 20, 4, false),
-  (7,  'House Blend Beans (1 kg)',    'Medium roast arabica-robusta blend',       'KK-BEV-001', 'Beverages',    'Coffee',    'Kape Kanto', 950.00, 620.00, 'bag', 2, 60, 10, true),
-  (8,  'Barako Beans (1 kg)',         'Dark roast liberica',                      'KK-BEV-002', 'Beverages',    'Coffee',    'Kape Kanto', 880.00, 560.00, 'bag', 2, 60, 8, true),
-  (9,  'Muscovado Syrup (750 ml)',    'House muscovado syrup',                    'KK-BEV-003', 'Beverages',    'Syrups',    'Kape Kanto', 320.00, 180.00, 'bottle', 2, 40, 6, false),
-  (10, 'Fresh Milk (1L x 12)',        'Full cream milk, case of 12',              'KK-BEV-004', 'Beverages',    'Dairy',     'Kape Kanto', 1080.00, 900.00, 'case', 1, 30, 5, false),
-  (11, 'Lugaw Base Mix (5 kg)',       'Seasoned rice porridge base',              'LE-DRY-001', 'Dry Goods',    'Porridge',  'Lugaw Express', 650.00, 420.00, 'bag', 2, 40, 6, true),
-  (12, 'Goto Tripe Pack (1 kg)',      'Pre-cleaned beef tripe, frozen',           'LE-FRZ-001', 'Frozen Goods', 'Meats',     'Lugaw Express', 420.00, 290.00, 'pack', 2, 60, 8, false),
-  (13, 'Paper Cups 12oz (x1000)',     'Branded hot cups with lids',               'GEN-PKG-001','Packaging',    'Cups',      'Kusina Supply', 2400.00, 1700.00, 'case', 1, 20, 3, false),
-  (14, 'Kraft Meal Boxes (x500)',     'Branded kraft rice-meal boxes',            'GEN-PKG-002','Packaging',    'Boxes',     'Kusina Supply', 1850.00, 1300.00, 'case', 1, 20, 3, false),
-  (15, 'Steamer Basket Replacement',  '3-tier aluminum steamer basket',           'SH-EQP-001', 'Equipment',    'Spare Parts','Siomai Hub', 1650.00, 1100.00, 'unit', 1, 5, 1, false),
-  (16, 'Menu Board Refresh Kit',      'Printed menu panels, current season',      'GEN-MKT-001','Marketing',    'Signage',   'Kusina Supply', 1200.00, 700.00, 'kit', 1, 3, 0, false)
+  (1,  'Pandesal Premix (25 kg)',     'Classic pandesal premix, 25 kg sack',      'PB-BAK-001', 'Baking Supplies', 'Premix',   'Pidol''s Bakeshop', 1650.00, 1200.00, 'sack', 2, 100, 20, true),
+  (2,  'Monggo Filling (5 kg)',       'Sweet mung bean filling for monggo pandesal', 'PB-BAK-002', 'Baking Supplies', 'Fillings', 'Pidol''s Bakeshop', 780.00, 520.00, 'tub', 2, 60, 15, true),
+  (3,  'Cheese Filling (2 kg)',       'Filling for double cheese bread',          'PB-BAK-003', 'Baking Supplies', 'Fillings', 'Pidol''s Bakeshop', 980.00, 700.00, 'tub', 2, 60, 10, false),
+  (4,  'Malunggay Powder (1 kg)',     'Dried moringa leaf powder for malunggay pandesal', 'PB-BAK-004', 'Baking Supplies', 'Premix', 'Pidol''s Bakeshop', 620.00, 400.00, 'bag', 2, 40, 10, false),
+  (5,  'Spanish Bread Filling (2 kg)','Butter-sugar filling for Spanish bread',   'PB-BAK-005', 'Baking Supplies', 'Fillings', 'Pidol''s Bakeshop', 540.00, 360.00, 'tub', 2, 50, 10, false),
+  (6,  'Premium Rice (25 kg)',        'Well-milled rice, 25 kg sack',             'GEN-DRY-001','Dry Goods',       'Rice',     'Commissary Supply', 1450.00, 1200.00, 'sack', 1, 20, 4, false),
+  (7,  'Sisig Mix (1 kg)',            'Pre-cooked pork sisig, frozen',            'KP-FRZ-001', 'Frozen Goods',    'Meats',    'Krispy Papi', 420.00, 290.00, 'pack', 5, 200, 20, true),
+  (8,  'Bagnet Slab (1 kg)',          'Pre-boiled pork belly for bagnet, frozen', 'KP-FRZ-002', 'Frozen Goods',    'Meats',    'Krispy Papi', 560.00, 390.00, 'pack', 5, 200, 15, true),
+  (9,  'Liver Sauce (1L)',            'House lechon-style liver sauce',           'KP-DRY-001', 'Dry Goods',       'Sauces',   'Krispy Papi', 240.00, 130.00, 'bottle', 2, 50, 8, false),
+  (10, 'Halo-Halo Kit (x50)',         'Sweetened beans, nata, kaong and ube for 50 servings', 'KP-DRY-002', 'Dry Goods', 'Desserts', 'Krispy Papi', 1080.00, 760.00, 'kit', 1, 30, 5, false),
+  (11, 'Printed Bread Bags (x1000)',  'Branded paper bags for pandesal',          'PB-PKG-001', 'Packaging',       'Bags',     'Pidol''s Bakeshop', 950.00, 620.00, 'case', 1, 40, 6, true),
+  (12, 'Pork Broth Base (1 kg)',      'Concentrate for rice-and-soup meals',      'KP-DRY-003', 'Dry Goods',       'Soups',    'Krispy Papi', 380.00, 240.00, 'pack', 2, 60, 8, false),
+  (13, 'Dessert Cups 16oz (x1000)',   'Clear cups with domed lids',               'GEN-PKG-001','Packaging',       'Cups',     'Commissary Supply', 2400.00, 1700.00, 'case', 1, 20, 3, false),
+  (14, 'Kraft Meal Boxes (x500)',     'Branded kraft rice-meal boxes',            'GEN-PKG-002','Packaging',       'Boxes',    'Commissary Supply', 1850.00, 1300.00, 'case', 1, 20, 3, false),
+  (15, 'Baking Tray Set',             'Set of 6 aluminium baking trays',          'PB-EQP-001', 'Equipment',       'Spare Parts','Pidol''s Bakeshop', 1650.00, 1100.00, 'set', 1, 5, 1, false),
+  (16, 'Menu Board Refresh Kit',      'Printed menu panels, current season',      'GEN-MKT-001','Marketing',       'Signage',  'Commissary Supply', 1200.00, 700.00, 'kit', 1, 3, 0, false)
 ) as v(n, name, descr, sku, cat, sub, brand, price, cost, uom, minq, maxq, reorder, featured);
 
 update public.products p set category_id = c.id from public.product_categories c where c.name = p.category;
@@ -156,11 +153,11 @@ update public.products p set category_id = c.id from public.product_categories c
 -- Inventory: head-office warehouse + branch stock (some deliberately low)
 -- -----------------------------------------------------------------------------
 insert into public.warehouses (id, name, code, address, city, state, manager_id) values
-  ('77777777-0000-0000-0000-000000000001', 'Central Commissary - Pasig', 'WH-PSG', 'Ortigas Ext.', 'Pasig City', 'Metro Manila', '11111111-1111-1111-1111-000000000002');
+  ('77777777-0000-0000-0000-000000000001', 'Central Commissary - Cavite', 'WH-CAV', 'Governor''s Drive', 'General Trias', 'Cavite', '11111111-1111-1111-1111-000000000002');
 
 insert into public.inventory_levels (warehouse_id, product_id, quantity_on_hand, reserved_quantity, reorder_level, max_stock_level, cost_per_unit, last_restocked_at)
 select '77777777-0000-0000-0000-000000000001', id,
-       case when sku = 'KK-BEV-004' then 3 else (40 + floor(random() * 300))::int end,
+       case when sku = 'KP-DRY-002' then 3 else (40 + floor(random() * 300))::int end,
        floor(random() * 10)::int, greatest(reorder_level * 3, 5), reorder_level * 20, cost, now() - (random() * interval '20 days')
 from public.products;
 
@@ -172,7 +169,7 @@ select fl.id, p.id,
        0, p.reorder_level, p.reorder_level * 5, p.cost, now() - (random() * interval '14 days')
 from public.franchise_locations fl
 join public.franchises f on f.id = fl.franchise_id
-join public.products p on (p.brand = f.brand or p.brand = 'Kusina Supply') and p.category <> 'Marketing'
+join public.products p on (p.brand = f.brand or p.brand = 'Commissary Supply') and p.category <> 'Marketing'
 where fl.status = 'open';
 
 -- -----------------------------------------------------------------------------
@@ -208,13 +205,13 @@ insert into public.payment_methods (id, user_id, type, provider, provider_paymen
 
 insert into public.addresses (id, user_id, address_type, recipient_name, company_name, address_line_1, city, state_province,
                               postal_code, phone_number, nickname, is_default, delivery_instructions) values
-  ('99999999-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003', 'both', 'Maria Santos', 'Siomai Hub Makati',
-   'Ground Floor, Demo Mall, Ayala Ave', 'Makati City', 'Metro Manila', '1226', '+63 917 000 0003', 'Makati kiosk', true,
-   'Deliver via mall receiving dock, 7-10 AM'),
-  ('99999999-0000-0000-0000-000000000002', '11111111-1111-1111-1111-000000000003', 'shipping', 'Maria Santos', 'Kape Kanto BGC',
-   '5th Ave cor. 28th St', 'Taguig City', 'Metro Manila', '1634', '+63 917 000 0003', 'BGC coffee bar', false, null),
-  ('99999999-0000-0000-0000-000000000003', '11111111-1111-1111-1111-000000000004', 'both', 'Juan Dela Cruz', 'Siomai Hub Cebu',
-   'IT Park, Lahug', 'Cebu City', 'Cebu', '6000', '+63 917 000 0004', 'Cebu kiosk', true, null);
+  ('99999999-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003', 'both', 'Maria Santos', 'Pidol''s Bakeshop Dasmariñas',
+   'Aguinaldo Hwy, Salitran', 'Dasmariñas City', 'Cavite', '4114', '+63 917 000 0003', 'Dasmariñas bakeshop', true,
+   'Deliver to back door before 5 AM bake'),
+  ('99999999-0000-0000-0000-000000000002', '11111111-1111-1111-1111-000000000003', 'shipping', 'Maria Santos', 'Krispy Papi Silang',
+   'Aguinaldo Hwy, Biga', 'Silang', 'Cavite', '4118', '+63 917 000 0003', 'Silang restaurant', false, null),
+  ('99999999-0000-0000-0000-000000000003', '11111111-1111-1111-1111-000000000004', 'both', 'Juan Dela Cruz', 'Pidol''s Bakeshop Angeles',
+   'MacArthur Hwy, Balibago', 'Angeles City', 'Pampanga', '2009', '+63 917 000 0004', 'Angeles bakeshop', true, null);
 
 -- -----------------------------------------------------------------------------
 -- Orders across every status, with items, history, approvals, shipments
@@ -224,32 +221,32 @@ insert into public.orders (id, order_number, franchise_location_id, created_by, 
 values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'ORD-DEMO-0001', '55555555-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003', 'delivered',        'inventory', 'normal', '88888888-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', 'Weekly restock', now() - interval '40 days'),
   ('aaaaaaaa-0000-0000-0000-000000000002', 'ORD-DEMO-0002', '55555555-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003', 'delivered',        'inventory', 'normal', '88888888-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', 'Weekly restock', now() - interval '25 days'),
-  ('aaaaaaaa-0000-0000-0000-000000000003', 'ORD-DEMO-0003', '55555555-0000-0000-0000-000000000002', '11111111-1111-1111-1111-000000000003', 'shipped',          'inventory', 'high',   '88888888-0000-0000-0000-000000000002', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000002', 'Running low on beans', now() - interval '4 days'),
+  ('aaaaaaaa-0000-0000-0000-000000000003', 'ORD-DEMO-0003', '55555555-0000-0000-0000-000000000002', '11111111-1111-1111-1111-000000000003', 'shipped',          'inventory', 'high',   '88888888-0000-0000-0000-000000000002', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000002', 'Running low on bagnet', now() - interval '4 days'),
   ('aaaaaaaa-0000-0000-0000-000000000004', 'ORD-DEMO-0004', '55555555-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003', 'approved',         'inventory', 'normal', '88888888-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', null, now() - interval '2 days'),
-  ('aaaaaaaa-0000-0000-0000-000000000005', 'ORD-DEMO-0005', '55555555-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003', 'pending_approval', 'inventory', 'urgent', '88888888-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', 'Weekend rush, need before Friday', now() - interval '6 hours'),
+  ('aaaaaaaa-0000-0000-0000-000000000005', 'ORD-DEMO-0005', '55555555-0000-0000-0000-000000000001', '11111111-1111-1111-1111-000000000003', 'pending_approval', 'inventory', 'urgent', '88888888-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', 'Fiesta weekend, need before Friday', now() - interval '6 hours'),
   ('aaaaaaaa-0000-0000-0000-000000000006', 'ORD-DEMO-0006', '55555555-0000-0000-0000-000000000002', '11111111-1111-1111-1111-000000000003', 'pending_approval', 'marketing', 'low',    '88888888-0000-0000-0000-000000000002', '99999999-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000002', 'New season menu boards', now() - interval '1 day'),
   ('aaaaaaaa-0000-0000-0000-000000000007', 'ORD-DEMO-0007', '55555555-0000-0000-0000-000000000003', '11111111-1111-1111-1111-000000000004', 'pending_approval', 'inventory', 'normal', '88888888-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', null, now() - interval '3 hours'),
   ('aaaaaaaa-0000-0000-0000-000000000008', 'ORD-DEMO-0008', '55555555-0000-0000-0000-000000000003', '11111111-1111-1111-1111-000000000004', 'processing',       'inventory', 'normal', '88888888-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', null, now() - interval '3 days'),
-  ('aaaaaaaa-0000-0000-0000-000000000009', 'ORD-DEMO-0009', '55555555-0000-0000-0000-000000000003', '11111111-1111-1111-1111-000000000004', 'rejected',         'equipment', 'normal', '88888888-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', 'Extra steamer', now() - interval '12 days'),
+  ('aaaaaaaa-0000-0000-0000-000000000009', 'ORD-DEMO-0009', '55555555-0000-0000-0000-000000000003', '11111111-1111-1111-1111-000000000004', 'rejected',         'equipment', 'normal', '88888888-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000003', 'Extra baking trays', now() - interval '12 days'),
   ('aaaaaaaa-0000-0000-0000-000000000010', 'ORD-DEMO-0010', '55555555-0000-0000-0000-000000000004', '11111111-1111-1111-1111-000000000005', 'delivered',        'inventory', 'normal', null, null, null, null, now() - interval '18 days'),
-  ('aaaaaaaa-0000-0000-0000-000000000011', 'ORD-DEMO-0011', '55555555-0000-0000-0000-000000000004', '11111111-1111-1111-1111-000000000005', 'pending_approval', 'inventory', 'high',   null, null, null, 'Out of tripe', now() - interval '20 hours'),
+  ('aaaaaaaa-0000-0000-0000-000000000011', 'ORD-DEMO-0011', '55555555-0000-0000-0000-000000000004', '11111111-1111-1111-1111-000000000005', 'pending_approval', 'inventory', 'high',   null, null, null, 'Out of monggo filling', now() - interval '20 hours'),
   ('aaaaaaaa-0000-0000-0000-000000000012', 'ORD-DEMO-0012', '55555555-0000-0000-0000-000000000004', '11111111-1111-1111-1111-000000000005', 'cancelled',        'inventory', 'low',    null, null, null, 'Duplicate order', now() - interval '9 days');
 
 insert into public.order_items (order_id, product_id, quantity, unit_price)
 select o.id, p.id, q, p.price
 from (values
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'SH-FRZ-001', 20), ('aaaaaaaa-0000-0000-0000-000000000001', 'SH-FRZ-002', 10), ('aaaaaaaa-0000-0000-0000-000000000001', 'SH-DRY-001', 4),
-  ('aaaaaaaa-0000-0000-0000-000000000002', 'SH-FRZ-001', 25), ('aaaaaaaa-0000-0000-0000-000000000002', 'GEN-PKG-002', 2),
-  ('aaaaaaaa-0000-0000-0000-000000000003', 'KK-BEV-001', 12), ('aaaaaaaa-0000-0000-0000-000000000003', 'KK-BEV-002', 6), ('aaaaaaaa-0000-0000-0000-000000000003', 'KK-BEV-004', 4),
-  ('aaaaaaaa-0000-0000-0000-000000000004', 'SH-FRZ-003', 10), ('aaaaaaaa-0000-0000-0000-000000000004', 'SH-DRY-002', 6),
-  ('aaaaaaaa-0000-0000-0000-000000000005', 'SH-FRZ-001', 30), ('aaaaaaaa-0000-0000-0000-000000000005', 'SH-FRZ-002', 15), ('aaaaaaaa-0000-0000-0000-000000000005', 'GEN-DRY-001', 3),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'PB-BAK-001', 20), ('aaaaaaaa-0000-0000-0000-000000000001', 'PB-BAK-002', 10), ('aaaaaaaa-0000-0000-0000-000000000001', 'PB-BAK-004', 4),
+  ('aaaaaaaa-0000-0000-0000-000000000002', 'PB-BAK-001', 25), ('aaaaaaaa-0000-0000-0000-000000000002', 'GEN-PKG-002', 2),
+  ('aaaaaaaa-0000-0000-0000-000000000003', 'KP-FRZ-001', 12), ('aaaaaaaa-0000-0000-0000-000000000003', 'KP-FRZ-002', 6), ('aaaaaaaa-0000-0000-0000-000000000003', 'KP-DRY-002', 4),
+  ('aaaaaaaa-0000-0000-0000-000000000004', 'PB-BAK-003', 10), ('aaaaaaaa-0000-0000-0000-000000000004', 'PB-BAK-005', 6),
+  ('aaaaaaaa-0000-0000-0000-000000000005', 'PB-BAK-001', 30), ('aaaaaaaa-0000-0000-0000-000000000005', 'PB-BAK-002', 15), ('aaaaaaaa-0000-0000-0000-000000000005', 'GEN-DRY-001', 3),
   ('aaaaaaaa-0000-0000-0000-000000000006', 'GEN-MKT-001', 1),
-  ('aaaaaaaa-0000-0000-0000-000000000007', 'SH-FRZ-001', 15), ('aaaaaaaa-0000-0000-0000-000000000007', 'SH-DRY-001', 3),
-  ('aaaaaaaa-0000-0000-0000-000000000008', 'SH-FRZ-002', 12), ('aaaaaaaa-0000-0000-0000-000000000008', 'GEN-PKG-002', 1),
-  ('aaaaaaaa-0000-0000-0000-000000000009', 'SH-EQP-001', 2),
-  ('aaaaaaaa-0000-0000-0000-000000000010', 'LE-DRY-001', 8), ('aaaaaaaa-0000-0000-0000-000000000010', 'LE-FRZ-001', 10),
-  ('aaaaaaaa-0000-0000-0000-000000000011', 'LE-FRZ-001', 20), ('aaaaaaaa-0000-0000-0000-000000000011', 'GEN-DRY-001', 2),
-  ('aaaaaaaa-0000-0000-0000-000000000012', 'LE-DRY-001', 4)
+  ('aaaaaaaa-0000-0000-0000-000000000007', 'PB-BAK-001', 15), ('aaaaaaaa-0000-0000-0000-000000000007', 'PB-BAK-004', 3),
+  ('aaaaaaaa-0000-0000-0000-000000000008', 'PB-BAK-002', 12), ('aaaaaaaa-0000-0000-0000-000000000008', 'GEN-PKG-002', 1),
+  ('aaaaaaaa-0000-0000-0000-000000000009', 'PB-EQP-001', 2),
+  ('aaaaaaaa-0000-0000-0000-000000000010', 'PB-PKG-001', 8), ('aaaaaaaa-0000-0000-0000-000000000010', 'PB-BAK-002', 10),
+  ('aaaaaaaa-0000-0000-0000-000000000011', 'PB-BAK-002', 20), ('aaaaaaaa-0000-0000-0000-000000000011', 'GEN-DRY-001', 2),
+  ('aaaaaaaa-0000-0000-0000-000000000012', 'PB-PKG-001', 4)
 ) as v(order_id, sku, q)
 join public.orders o on o.id = v.order_id::uuid
 join public.products p on p.sku = v.sku;
@@ -265,8 +262,8 @@ where t.order_id = o.id;
 update public.orders set approved_by = '11111111-1111-1111-1111-000000000001', approved_at = created_at + interval '5 hours',
        approval_comments = 'Approved'
  where status in ('approved','processing','shipped','delivered');
-update public.orders set rejection_reason = 'Branch already has a spare steamer on record; please request repair instead.',
-       approval_comments = 'Please request repair instead'
+update public.orders set rejection_reason = 'Branch received a replacement tray set last month. Please send photos of the damaged trays and we will review.',
+       approval_comments = 'Please send photos first'
  where status = 'rejected';
 update public.orders set carrier = 'LBC Express', tracking_number = 'LBC' || substr(md5(id::text), 1, 10), shipping_method = 'standard',
        shipped_date = created_at + interval '1 day', estimated_delivery_date = (created_at + interval '4 days')::date
@@ -328,7 +325,7 @@ insert into public.franchise_applications (id, franchise_id, package_id, applica
                                            reviewed_by, reviewed_at, approved_by, approved_at, rejection_reason) values
   ('bbbbbbbb-0000-0000-0000-000000000001', '33333333-0000-0000-0000-000000000002', '44444444-0000-0000-0000-000000000003',
    '11111111-1111-1111-1111-000000000006', 'Pedro Garcia', 'under_review', 'in_review',
-   '{"personal_info":{"full_name":"Pedro Garcia","email":"applicant@demo.com","phone":"+63 917 000 0006"},"preferred_location":"Iloilo City","investment_capacity":1500000,"experience":"5 years managing a cafe"}',
+   '{"personal_info":{"full_name":"Pedro Garcia","email":"applicant@demo.com","phone":"+63 917 000 0006"},"preferred_location":"Iloilo City","investment_capacity":1500000,"experience":"5 years managing a carinderia"}',
    1200000, 'Strong F&B background', now() - interval '6 days', now() - interval '5 days', null, null, null, null, null),
   ('bbbbbbbb-0000-0000-0000-000000000002', '33333333-0000-0000-0000-000000000001', '44444444-0000-0000-0000-000000000001',
    '11111111-1111-1111-1111-000000000006', 'Pedro Garcia', 'pending', 'pending',
@@ -336,13 +333,13 @@ insert into public.franchise_applications (id, franchise_id, package_id, applica
    250000, null, now() - interval '1 day', null, null, null, null, null, null),
   ('bbbbbbbb-0000-0000-0000-000000000003', '33333333-0000-0000-0000-000000000001', '44444444-0000-0000-0000-000000000002',
    '11111111-1111-1111-1111-000000000004', 'Juan Dela Cruz', 'approved', 'approved',
-   '{"personal_info":{"full_name":"Juan Dela Cruz","email":"juan@demo.com"},"preferred_location":"Cebu City"}',
-   400000, 'Opened as SH-CEB-01', now() - interval '330 days', now() - interval '328 days',
+   '{"personal_info":{"full_name":"Juan Dela Cruz","email":"juan@demo.com"},"preferred_location":"Angeles City"}',
+   400000, 'Opened as PB-ANG-01', now() - interval '330 days', now() - interval '328 days',
    '11111111-1111-1111-1111-000000000001', now() - interval '320 days', '11111111-1111-1111-1111-000000000001', now() - interval '320 days', null),
-  ('bbbbbbbb-0000-0000-0000-000000000004', '33333333-0000-0000-0000-000000000003', '44444444-0000-0000-0000-000000000004',
+  ('bbbbbbbb-0000-0000-0000-000000000004', '33333333-0000-0000-0000-000000000002', '44444444-0000-0000-0000-000000000004',
    '11111111-1111-1111-1111-000000000005', 'Ana Reyes', 'rejected', 'rejected',
    '{"personal_info":{"full_name":"Ana Reyes","email":"ana@demo.com"},"preferred_location":"Marikina City"}',
-   250000, 'Territory overlaps existing branch', now() - interval '60 days', now() - interval '59 days',
+   600000, 'Territory overlaps existing branch', now() - interval '60 days', now() - interval '59 days',
    '11111111-1111-1111-1111-000000000002', now() - interval '50 days', null, null,
    'Requested territory overlaps an existing branch. Happy to review an alternative location.');
 
@@ -361,11 +358,11 @@ insert into public.approval_history (application_id, tier_level, action, perform
 -- -----------------------------------------------------------------------------
 insert into public.suppliers (id, organization_id, name, code, supplier_type, status, contact_name, contact_email, contact_phone, address, payment_terms, lead_time_days) values
   ('cccccccc-0000-0000-0000-000000000001', '22222222-0000-0000-0000-000000000001', 'Northern Meat Processors', 'SUP-NMP', 'manufacturer', 'active', 'Liza Tan',   'sales@nmp.demo',    '+63 2 8000 2001', 'Valenzuela City', 'Net 30', 5),
-  ('cccccccc-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', 'Highland Coffee Traders', 'SUP-HCT', 'distributor',  'active', 'Mark Lim',   'orders@hct.demo',   '+63 74 800 2002', 'Baguio City',     'Net 15', 7),
+  ('cccccccc-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', 'Golden Wheat Flour Mills', 'SUP-GWF', 'manufacturer', 'active', 'Mark Lim',   'orders@gwf.demo',   '+63 46 800 2002', 'General Trias',     'Net 15', 7),
   ('cccccccc-0000-0000-0000-000000000003', '22222222-0000-0000-0000-000000000001', 'PackRight Packaging',     'SUP-PRP', 'manufacturer', 'active', 'Joy Cruz',   'hello@packright.demo','+63 2 8000 2003', 'Pasig City',      'Net 30', 10);
 
 insert into public.supplier_products (supplier_id, product_id, supplier_sku, unit_cost, minimum_order_quantity, lead_time_days, priority_rank)
-select case when p.category = 'Beverages' then 'cccccccc-0000-0000-0000-000000000002'::uuid
+select case when p.category = 'Baking Supplies' then 'cccccccc-0000-0000-0000-000000000002'::uuid
             when p.category in ('Packaging','Marketing') then 'cccccccc-0000-0000-0000-000000000003'::uuid
             else 'cccccccc-0000-0000-0000-000000000001'::uuid end,
        p.id, 'S-' || p.sku, round(p.cost * 0.9, 2), 10, 7, 1
@@ -381,39 +378,39 @@ insert into public.supplier_performance (supplier_id, period_start, period_end, 
   ('cccccccc-0000-0000-0000-000000000003', current_date - 90, current_date, 3.90, 82.50, 4.10);
 
 insert into public.purchase_orders (po_number, organization_id, supplier_id, status, total_amount, order_date, expected_delivery_date, notes) values
-  ('PO-DEMO-0001', '22222222-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', 'received', 185000, current_date - 20, current_date - 15, 'Monthly siomai stock'),
-  ('PO-DEMO-0002', '22222222-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000002', 'sent',      96000, current_date - 3,  current_date + 4,  'Coffee beans Q4'),
+  ('PO-DEMO-0001', '22222222-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', 'received', 185000, current_date - 20, current_date - 15, 'Monthly sisig and bagnet stock'),
+  ('PO-DEMO-0002', '22222222-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000002', 'sent',      96000, current_date - 3,  current_date + 4,  'Flour and premix Q4'),
   ('PO-DEMO-0003', '22222222-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000003', 'draft',     42000, current_date,      current_date + 10, 'Holiday packaging');
 
 -- -----------------------------------------------------------------------------
 -- Notifications, preferences, cart, reorder templates, marketing files
 -- -----------------------------------------------------------------------------
 insert into public.notifications (recipient_id, sender_id, type, title, message, related_order_id, action_url, priority, is_read, created_at) values
-  ('11111111-1111-1111-1111-000000000001', '11111111-1111-1111-1111-000000000003', 'order_created', 'New order needs review', 'Siomai Hub - Makati Ayala submitted ORD-DEMO-0005 (urgent).', 'aaaaaaaa-0000-0000-0000-000000000005', '/order-approvals', 'urgent', false, now() - interval '6 hours'),
-  ('11111111-1111-1111-1111-000000000001', '11111111-1111-1111-1111-000000000004', 'order_created', 'New order needs review', 'Siomai Hub - Cebu IT Park submitted ORD-DEMO-0007.', 'aaaaaaaa-0000-0000-0000-000000000007', '/order-approvals', 'medium', false, now() - interval '3 hours'),
-  ('11111111-1111-1111-1111-000000000001', '11111111-1111-1111-1111-000000000005', 'order_created', 'New order needs review', 'Lugaw Express - Quezon City submitted ORD-DEMO-0011.', 'aaaaaaaa-0000-0000-0000-000000000011', '/order-approvals', 'high', false, now() - interval '20 hours'),
-  ('11111111-1111-1111-1111-000000000001', null, 'system_announcement', 'New franchise application', 'Pedro Garcia applied for Siomai Hub (Kiosk Starter).', null, '/franchisor-dashboard', 'medium', true, now() - interval '1 day'),
+  ('11111111-1111-1111-1111-000000000001', '11111111-1111-1111-1111-000000000003', 'order_created', 'New order needs review', 'Pidol''s Bakeshop - Dasmariñas submitted ORD-DEMO-0005 (urgent).', 'aaaaaaaa-0000-0000-0000-000000000005', '/order-approvals', 'urgent', false, now() - interval '6 hours'),
+  ('11111111-1111-1111-1111-000000000001', '11111111-1111-1111-1111-000000000004', 'order_created', 'New order needs review', 'Pidol''s Bakeshop - Angeles submitted ORD-DEMO-0007.', 'aaaaaaaa-0000-0000-0000-000000000007', '/order-approvals', 'medium', false, now() - interval '3 hours'),
+  ('11111111-1111-1111-1111-000000000001', '11111111-1111-1111-1111-000000000005', 'order_created', 'New order needs review', 'Pidol''s Bakeshop - Sto. Tomas submitted ORD-DEMO-0011.', 'aaaaaaaa-0000-0000-0000-000000000011', '/order-approvals', 'high', false, now() - interval '20 hours'),
+  ('11111111-1111-1111-1111-000000000001', null, 'system_announcement', 'New franchise application', 'Pedro Garcia applied for Pidol''s Bakeshop (Bakeshop Kiosk).', null, '/franchisor-dashboard', 'medium', true, now() - interval '1 day'),
   ('11111111-1111-1111-1111-000000000003', '11111111-1111-1111-1111-000000000001', 'order_shipped', 'Your order is on the way', 'ORD-DEMO-0003 was shipped via LBC Express.', 'aaaaaaaa-0000-0000-0000-000000000003', '/orders', 'medium', false, now() - interval '3 days'),
   ('11111111-1111-1111-1111-000000000003', '11111111-1111-1111-1111-000000000001', 'order_approved', 'Order approved', 'ORD-DEMO-0004 was approved by head office.', 'aaaaaaaa-0000-0000-0000-000000000004', '/orders', 'medium', false, now() - interval '2 days'),
-  ('11111111-1111-1111-1111-000000000003', null, 'low_stock_alert', 'Some items are running low', 'A few products at Siomai Hub - Makati Ayala are below reorder level. Please review your stock.', null, '/franchisee/inventory-order', 'high', false, now() - interval '1 day'),
+  ('11111111-1111-1111-1111-000000000003', null, 'low_stock_alert', 'Some items are running low', 'A few products at Pidol''s Bakeshop - Dasmariñas are below reorder level. Please review your stock.', null, '/franchisee/inventory-order', 'high', false, now() - interval '1 day'),
   ('11111111-1111-1111-1111-000000000003', null, 'system_announcement', 'Holiday schedule', 'The commissary will be closed Dec 24-25. Please place holiday orders by Dec 20.', null, null, 'low', true, now() - interval '5 days'),
-  ('11111111-1111-1111-1111-000000000004', '11111111-1111-1111-1111-000000000001', 'order_rejected', 'Order needs changes', 'ORD-DEMO-0009 was not approved: please request a steamer repair instead.', 'aaaaaaaa-0000-0000-0000-000000000009', '/orders', 'medium', false, now() - interval '11 days');
+  ('11111111-1111-1111-1111-000000000004', '11111111-1111-1111-1111-000000000001', 'order_rejected', 'Order needs changes', 'ORD-DEMO-0009 needs changes: please send photos of the damaged trays.', 'aaaaaaaa-0000-0000-0000-000000000009', '/orders', 'medium', false, now() - interval '11 days');
 
 insert into public.user_notification_preferences (user_id)
 select id from public.user_profiles;
 
 insert into public.shopping_cart (user_id, product_id, quantity)
 select '11111111-1111-1111-1111-000000000003', id, q
-from (values ('SH-FRZ-001', 10), ('SH-DRY-002', 4)) v(sku, q) join public.products p on p.sku = v.sku;
+from (values ('PB-BAK-001', 10), ('PB-BAK-005', 4)) v(sku, q) join public.products p on p.sku = v.sku;
 
 insert into public.reorder_templates (user_id, name, description, template_data, is_favorite, last_used_at)
-select '11111111-1111-1111-1111-000000000003', 'Weekly siomai restock', 'Standard weekly order for Makati kiosk',
+select '11111111-1111-1111-1111-000000000003', 'Weekly pandesal restock', 'Standard weekly order for the Dasmariñas bakeshop',
        jsonb_agg(jsonb_build_object('product_id', p.id, 'quantity', v.q)), true, now() - interval '7 days'
-from (values ('SH-FRZ-001', 20), ('SH-FRZ-002', 10), ('SH-DRY-001', 4)) v(sku, q) join public.products p on p.sku = v.sku;
+from (values ('PB-BAK-001', 20), ('PB-BAK-002', 10), ('PB-BAK-004', 4)) v(sku, q) join public.products p on p.sku = v.sku;
 
 insert into public.file_storage (filename, original_filename, file_path, file_size, mime_type, category, description, is_public, uploaded_by, franchise_id) values
-  ('siomai-hub-menu-2026.pdf', 'Siomai Hub Menu 2026.pdf', 'marketing/siomai-hub/menu-2026.pdf', 2457600, 'application/pdf', 'marketing', 'Current menu artwork', true, '11111111-1111-1111-1111-000000000001', '33333333-0000-0000-0000-000000000001'),
-  ('kape-kanto-holiday-poster.png', 'Holiday Poster.png', 'marketing/kape-kanto/holiday-poster.png', 1843200, 'image/png', 'marketing', 'Holiday promo poster (A2)', true, '11111111-1111-1111-1111-000000000001', '33333333-0000-0000-0000-000000000002'),
+  ('pidols-bakeshop-menu-2026.pdf', 'Pidol''s Bakeshop Menu 2026.pdf', 'marketing/pidols-bakeshop/menu-2026.pdf', 2457600, 'application/pdf', 'marketing', 'Current menu artwork', true, '11111111-1111-1111-1111-000000000001', '33333333-0000-0000-0000-000000000001'),
+  ('krispy-papi-halo-halo-poster.png', 'Halo-Halo Season Poster.png', 'marketing/krispy-papi/halo-halo-poster.png', 1843200, 'image/png', 'marketing', 'Halo-halo season poster (A2)', true, '11111111-1111-1111-1111-000000000001', '33333333-0000-0000-0000-000000000002'),
   ('brand-guidelines.pdf', 'Brand Guidelines.pdf', 'marketing/brand-guidelines.pdf', 5242880, 'application/pdf', 'brand', 'Logo usage and colors for all brands', true, '11111111-1111-1111-1111-000000000001', null),
   ('ops-manual-v3.pdf', 'Operations Manual v3.pdf', 'operations/ops-manual-v3.pdf', 8388608, 'application/pdf', 'operations', 'Standard operating procedures', true, '11111111-1111-1111-1111-000000000001', null);
 
